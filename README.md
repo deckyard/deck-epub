@@ -22,6 +22,8 @@ a missing or case-mismatched file, an imperfect `mimetype`) are tolerated
 and listed in the book's `notes`, and DRM-protected books are refused with a
 catchable error.
 
+This deck is part of [Deckyard](https://github.com/deckyard), community decks for [Jennifer](https://jennifer-lang.dev/).
+
 **[Documentation](https://deckyard.github.io/deck-epub/)**
 
 ## Install
@@ -51,9 +53,9 @@ for (def c in $back.chapters) {
 
 ## Requirements
 
-Jennifer 0.28.0 or newer. No capability: the deck works on bytes and does no
-file, network or process access of its own. It uses the `archive`, `xml`,
-`crc`, `hash` and `encoding` libraries and the bundled `markdown` and `html`
+Jennifer 0.29.0 or newer. No capability: the deck works on bytes and does no
+file, network or process access of its own. It uses the `archive`,
+`compress`, `xml`, `hash` and `encoding` libraries and the bundled `markdown` and `html`
 modules. Runs on `jennifer-tiny` too, within its smaller nesting and
 memory limits (see the reading guide).
 
