@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # epub - white-box tests for reading: round trips, the Project Gutenberg
 # fixtures, hand-made books for every refusal, DRM, caps and font
@@ -735,11 +735,17 @@ func testAShortObfuscatedFontIsRestored() {
 
 # --- archive safety and caps -----------------------------------------------
 
+# `archive.pack` refuses to write either name, so each book is packed with a
+# harmless name of the same length and renamed in the bytes.
 func testAZipSlipNameIsRefused() {
-    def evil as File init File{name: "../evil.txt", data: bytesOf("x")};
-    testing.assertEqual(readReason(minimalBook(PAGE, [$evil])), "archive");
-    def twice as File init File{name: "OPS/ch.xhtml", data: bytesOf(PAGE)};
-    testing.assertEqual(readReason(minimalBook(PAGE, [$twice])), "archive");
+    def evil as File init File{name: "xx/evil.txt", data: bytesOf("x")};
+    testing.assertEqual(
+        readReason(renamed(minimalBook(PAGE, [$evil]), "xx/evil.txt", "../evil.txt")),
+        "archive");
+    def twice as File init File{name: "OPS/ch.xhtmX", data: bytesOf(PAGE)};
+    testing.assertEqual(
+        readReason(renamed(minimalBook(PAGE, [$twice]), "OPS/ch.xhtmX", "OPS/ch.xhtml")),
+        "archive");
 }
 
 func testCapsAreLimitErrors() {

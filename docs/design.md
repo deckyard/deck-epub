@@ -50,11 +50,11 @@ libraries: `archive` (unpacking), `xml`, `regex`, `crc`, `hash`, `encoding`,
   title with an ampersand cannot break them. A chapter body is parsed back
   as XML to prove it well formed; an XHTML chapter that is not is refused at
   once, where it can be named.
-- **Its own zip writer.** `mimetype` must be the first entry and stored,
-  which `archive.pack` cannot express, so the writer lays out the zip itself
-  (ported from Grimoire's EPUB renderer). Entries are stored by default:
-  stored bytes are the same on every interpreter. `compress` deflates every
-  entry but `mimetype`; an entry deflate does not shrink stays stored.
+- **The zip is core `archive`.** `mimetype` must be the first entry, stored
+  and with no extra field; `archive.pack` keeps the order and writes an
+  entry marked `stored` that way. Entries are stored by default: stored
+  bytes are the same on every interpreter. `compress` deflates every entry
+  but `mimetype`; an entry deflate does not shrink stays stored.
 - **Deterministic output.** No clock: a fixed modification time and an
   identifier derived from title and language (the same scheme as Grimoire,
   so a book it built keeps its identifier). The same book gives the same
@@ -106,7 +106,7 @@ Every error the deck throws itself is an `EpubError`: kind `"epub"`, a
 `"input"`. Its fields are safe to read once the kind is `"epub"`.
 
 A reached cap is a plain error of kind `"limit"`, whether the deck's own
-(file size, TOC depth, zip without zip64) or one of the `archive`, `xml`
+(file size, TOC depth) or one of the `archive`, `xml`
 and `html` caps it relies on. Errors from those libraries that are generic
 kinds (`"limit"`, `"timeout"`, `"cancelled"`, `"closed"`) pass through
 unchanged; anything else they throw is rewrapped as an `EpubError` naming
@@ -193,5 +193,6 @@ EPUB 3 multiple renditions, and any reading system's rendering.
 - `archive.unpackWith` with entry and total caps, `xml` and `html` caps
   that throw kind `"limit"` (the decoder-cap milestone), and the
   `markdown` module's XHTML output.
-- A floor of 0.28.0 (the calls 0.29.0 removes are replaced by their 0.28.0 forms), for the UTF-8 codecs of `encoding.encode` / `decode`,
+- A floor of 0.29.0, for `archive.Entry.stored` (the stored `mimetype`
+  entry). It also covers the UTF-8 codecs of `encoding.encode` / `decode`,
   `strings.replicate` and `testing.assertThrowsArgs`.

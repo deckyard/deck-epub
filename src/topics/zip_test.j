@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
-# epub - white-box tests for the zip writer (ported from Grimoire's). The
-# archive is written by hand, so the byte order, the checksum and the stored
-# first entry are tested against fixed values, not against the code that made
-# them. Spliced into epub_test.j via include.
+# epub - white-box tests for the zip container. The layout EPUB requires
+# (a stored first entry with no extra field, the fixed date) is tested
+# against fixed byte values, not against the code that made it. Spliced into
+# epub_test.j via include.
 
 # A 0x0201-byte entry: its sizes in the local header (offsets 18 and 22)
 # come low byte first.
@@ -16,10 +16,31 @@ func testLittleEndianFieldsAreWrittenLowByteFirst() {
     testing.assertEqual($z[26..28], encoding.fromText("hex", "0100"));
 }
 
-# The check value every crc32 implementation is published with.
-func testTheChecksumMatchesTheKnownCheckValue() {
-    testing.assertEqual(crcOf(bytesOf("123456789")), 0xcbf43926);
-    testing.assertEqual(crcOf(bytesOf("")), 0);
+# Every entry is dated 1980-01-01 00:00 (DOS time 0, date 0x0021, at
+# offsets 10 and 12), and a stored entry has no extra field (offset 28).
+func testEveryEntryCarriesTheFixedDate() {
+    def z as bytes init zipOf([File{name: "a", data: bytesOf("x")}], false);
+    testing.assertEqual($z[10..14], encoding.fromText("hex", "00002100"));
+    testing.assertEqual($z[28..30], encoding.fromText("hex", "0000"));
+    def back as list of archive.Entry init archive.unpack("zip", $z);
+    testing.assertEqual($back[0].mtime, ZIP_EPOCH);
+}
+
+# With `deflate`, the first entry stays stored, a text that shrinks is
+# deflated and one that would not shrink stays stored.
+func testDeflateSparesMimetypeAndWhatWouldNotShrink() {
+    def z as bytes init zipOf(
+        [
+            File{name: "mimetype", data: bytesOf(MIMETYPE)},
+            File{name: "long.txt", data: bytesOf(strings.replicate("a", 400))},
+            File{name: "tiny", data: bytesOf("q")}
+        ],
+        true);
+    def back as list of archive.Entry init archive.unpack("zip", $z);
+    testing.assertTrue($back[0].stored);
+    testing.assertFalse($back[1].stored);
+    testing.assertTrue($back[2].stored);
+    testing.assertEqual(textOf($back[1].data), strings.replicate("a", 400));
 }
 
 func testTheArchiveOpensWithAStoredMimetype() {

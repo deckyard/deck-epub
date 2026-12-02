@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # epub - white-box tests for the core topic, and the helpers the other
 # overlays use. Spliced into epub_test.j via include - run with:
@@ -71,6 +71,13 @@ func handMade(files as list of File) {
 }
 
 # The smallest valid book, with a chapter of our choosing and extra files.
+# A zip with every occurrence of one member name replaced by another of the
+# same length, so the headers' lengths and offsets still hold: how a test
+# gets a name `archive.pack` would refuse to write.
+func renamed(z as bytes, old as string, new as string) {
+    return binary.join(binary.split($z, bytesOf($old)), bytesOf($new));
+}
+
 func minimalBook(chapter as string, extra as list of File) {
     def files as list of File init [
         File{name: "META-INF/container.xml", data: bytesOf(containerFor("OPS/package.opf"))},

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # epub - writing a book: the builders and `build`.
 #
@@ -1611,8 +1611,8 @@ func checkBook(b as Book) {
  *   href or id, a `date` that is not a W3C date, a bad `direction`, or a
  *   cover that is not one of its images; "toc" for a table
  *   of contents that does not nest or points outside the chapters
- * @throws {Error} kind "limit" for a book too large for a zip without zip64,
- *   or a table of contents nested deeper than 100 levels
+ * @throws {Error} kind "limit" for a table of contents nested deeper than
+ *   100 levels
  * @example
  *   fs.writeBytes("notes.epub", epub.build($b));
  */

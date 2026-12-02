@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.28.0
+# pragma-jennifer-version: >=0.29.0
 
 # epub - white-box tests for writing: the builders, the documents and
 # `build`. The first tests are ported from Grimoire's EPUB renderer. Spliced
@@ -590,11 +590,6 @@ func testACompressedBookIsSmallerAndReadsTheSame() {
     testing.assertEqual($back, $b);
     testing.assertFalse(read($stored).compress);
     testing.assertEqual(entryOf($small, "OEBPS/long.xhtml"), $b.chapters[2].content);
-    # An entry deflate does not shrink is stored.
-    testing.assertEqual(packed(File{name: "x", data: bytesOf("ab")}, true).method, 0);
-    testing.assertEqual(
-        packed(File{name: "x", data: bytesOf(strings.replicate("ab", 100))}, true).method,
-        8);
 }
 
 # --- dates, encoded names, read books made writable ---------------------------
