@@ -85,7 +85,7 @@ func linkWarning(from as string, link as string, t as Targets) {
  *       io.eprintf("warning: %s\n", $w);
  *   }
  */
-export func check(b as Book) {
+export func check(b as Book) as list of string {
     def files as map of string to bool init {NAV_HREF: true};
     if ($b.ncx) {
         $files[NCX_HREF] = true;
@@ -271,7 +271,7 @@ func renamedHref(href as string, oldHref as string, newHref as string) {
  *       }
  *   }
  */
-export func rename(b as Book, oldHref as string, newHref as string) {
+export func rename(b as Book, oldHref as string, newHref as string) as Book {
     if ($oldHref == $newHref) {
         return $b;
     }

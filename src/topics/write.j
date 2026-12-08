@@ -325,7 +325,7 @@ func newTocEntry(e as TocEntry) {
  * @example
  *   def b as epub.Book init epub.book("Notes", "en");
  */
-export func book(title as string, lang as string) {
+export func book(title as string, lang as string) as Book {
     if (strings.trim($title) == "") {
         fail("input", "a book needs a title");
     }
@@ -376,7 +376,7 @@ export func book(title as string, lang as string) {
  * @return {Book} the book with the author
  * @throws {EpubError} reason "input" for a blank name
  */
-export func author(b as Book, name as string) {
+export func author(b as Book, name as string) as Book {
     if (strings.trim($name) == "") {
         fail("input", "an author needs a name");
     }
@@ -395,7 +395,7 @@ export func author(b as Book, name as string) {
  * @return {Book} the book with the file
  * @throws {EpubError} reason "input" for a bad or used href or a blank media type
  */
-export func file(b as Book, href as string, mediaType as string, data as bytes) {
+export func file(b as Book, href as string, mediaType as string, data as bytes) as Book {
     if (not regex.matches('^[A-Za-z0-9.+-]+/[A-Za-z0-9.+-]+', $mediaType)) {
         fail("input", "media type " + shown($mediaType) + " is not type/subtype");
     }
@@ -420,7 +420,7 @@ export func file(b as Book, href as string, mediaType as string, data as bytes) 
  * @throws {EpubError} reason "input" for a bad or used href or an extension
  *   that is not an image
  */
-export func image(b as Book, href as string, data as bytes) {
+export func image(b as Book, href as string, data as bytes) as Book {
     def media as string init imageMedia($href);
     checkHrefFree($b, $href, "file");
     $b.resources[] = newResource(
@@ -442,7 +442,7 @@ export func image(b as Book, href as string, data as bytes) {
  * @throws {EpubError} reason "input" for a second cover, a bad or used href,
  *   or an extension that is not an image
  */
-export func cover(b as Book, href as string, data as bytes) {
+export func cover(b as Book, href as string, data as bytes) as Book {
     if ($b.cover != "") {
         fail("input", "the book already has a cover, " + shown($b.cover));
     }
@@ -473,7 +473,7 @@ export func cover(b as Book, href as string, data as bytes) {
  * @param css {string} the stylesheet
  * @return {Book} the book with the new stylesheet
  */
-export func stylesheet(b as Book, css as string) {
+export func stylesheet(b as Book, css as string) as Book {
     for (def i in 0..len($b.resources)) {
         if ($b.resources[$i].href == CSS_HREF) {
             $b.resources[$i].data = bytesOf($css);
@@ -507,7 +507,7 @@ export func stylesheet(b as Book, css as string) {
  * @example
  *   $b = epub.chapter($b, "ch01.xhtml", "One", '<h1>One</h1><p>Hello.</p>');
  */
-export func chapter(b as Book, href as string, title as string, body as string) {
+export func chapter(b as Book, href as string, title as string, body as string) as Book {
     checkHrefFree($b, $href, "chapter");
     def id as string init scanFreeId($b, "ch", len($b.chapters) + 1);
     $b.chapters[] = newChapter($b, $href, $title, $body, $id, hasStylesheet($b));
@@ -528,7 +528,7 @@ export func chapter(b as Book, href as string, title as string, body as string) 
  * @example
  *   $b = epub.markdownChapter($b, "ch01.xhtml", "One", "# One\n\nHello.\n");
  */
-export func markdownChapter(b as Book, href as string, title as string, md as string) {
+export func markdownChapter(b as Book, href as string, title as string, md as string) as Book {
     checkHrefFree($b, $href, "chapter");
     def id as string init scanFreeId($b, "ch", len($b.chapters) + 1);
     $b.chapters[] = newChapter($b, $href, $title, markdown.toXhtml($md), $id, hasStylesheet($b));
@@ -553,7 +553,7 @@ export func markdownChapter(b as Book, href as string, title as string, md as st
  *       epub.ChapterSource{href: "two.xhtml", title: "Two", body: '<p>Two.</p>', markdown: false}
  *   ]);
  */
-export func chapters(b as Book, parts as list of ChapterSource) {
+export func chapters(b as Book, parts as list of ChapterSource) as Book {
     def t as Taken init takenOf($b);
     for (def i in 0..len($parts)) {
         def body as string init $parts[$i].body;
@@ -584,7 +584,7 @@ export func chapters(b as Book, parts as list of ChapterSource) {
  * @throws {EpubError} reason "input" for a bad or used href or an extension
  *   that is not an image; the book is then unchanged
  */
-export func images(b as Book, pictures as list of ImageSource) {
+export func images(b as Book, pictures as list of ImageSource) as Book {
     def t as Taken init takenOf($b);
     for (def i in 0..len($pictures)) {
         def media as string init imageMedia($pictures[$i].href);
@@ -615,7 +615,7 @@ export func images(b as Book, pictures as list of ImageSource) {
  * @return {Book} the book with the entry
  * @throws {EpubError} reason "input" for a blank title or a negative level
  */
-export func tocEntry(b as Book, title as string, href as string, level as int) {
+export func tocEntry(b as Book, title as string, href as string, level as int) as Book {
     $b.toc[] = newTocEntry(TocEntry{title: $title, href: $href, level: $level});
     return $b;
 }
@@ -635,7 +635,7 @@ export func tocEntry(b as Book, title as string, href as string, level as int) {
  *       epub.TocEntry{title: "One", href: "one.xhtml", level: 1}
  *   ]);
  */
-export func tocEntries(b as Book, entries as list of TocEntry) {
+export func tocEntries(b as Book, entries as list of TocEntry) as Book {
     for (def i in 0..len($entries)) {
         $b.toc[] = newTocEntry($entries[$i]);
     }
@@ -1484,7 +1484,7 @@ func withoutEmptyHeadings(entries as list of TocEntry) {
  *   }
  *   fs.writeBytes("again.epub", epub.build($b));
  */
-export func writable(b as Book) {
+export func writable(b as Book) as Book {
     def out as Book init forWriting($b);
     def toc as TocDropped init withoutEmptyHeadings($out.toc);
     $out.toc = $toc.entries;
@@ -1616,7 +1616,7 @@ func checkBook(b as Book) {
  * @example
  *   fs.writeBytes("notes.epub", epub.build($b));
  */
-export func build(b as Book) {
+export func build(b as Book) as bytes {
     def w as Book init forWriting($b);
     checkBook($w);
     def entries as list of TocEntry init tocOf($w);

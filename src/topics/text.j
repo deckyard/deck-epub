@@ -783,7 +783,7 @@ func tokenWalk(source as string, st as TextState) {
  *       io.printf("%s\n\n", epub.text($c));
  *   }
  */
-export func text(c as Chapter) {
+export func text(c as Chapter) as string {
     def st as TextState init TextState{paras: [], line: [], verbatim: false, pre: 0, skip: 0};
     if ($c.wellFormed) {
         $st = tokenWalk($c.content, $st);

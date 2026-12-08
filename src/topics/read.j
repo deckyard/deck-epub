@@ -51,7 +51,7 @@ def struct Item {
  * @return {ReadOptions} `DEFAULT_MAX_BYTES`, `DEFAULT_MAX_ENTRIES`,
  *   `DEFAULT_MAX_ENTRY_BYTES` and `DEFAULT_MAX_TOTAL_BYTES`
  */
-export func readOptions() {
+export func readOptions() as ReadOptions {
     return ReadOptions{
         maxBytes: DEFAULT_MAX_BYTES,
         maxEntries: DEFAULT_MAX_ENTRIES,
@@ -661,7 +661,7 @@ func resolveIn(base as string, href as string) {
  * @return {string} the target, relative to the package document
  * @throws {EpubError} reason "toc" for a bad percent escape
  */
-export func resolve(base as string, href as string) {
+export func resolve(base as string, href as string) as string {
     return resolveIn($base, $href);
 }
 
@@ -1385,7 +1385,7 @@ func tocFrom(a as Archive, spine as xml.Value, m as Manifest) {
  *       io.printf("%s\n", $c.title);
  *   }
  */
-export func read(data as bytes) {
+export func read(data as bytes) as Book {
     return readWith($data, readOptions());
 }
 
@@ -1420,7 +1420,7 @@ export func read(data as bytes) {
  * @throws {Error} kind "limit" for a file, an entry, the unpacked total or
  *   the entry count past its cap
  */
-export func readWith(data as bytes, opts as ReadOptions) {
+export func readWith(data as bytes, opts as ReadOptions) as Book {
     def maxBytes as int init capOf($opts.maxBytes, DEFAULT_MAX_BYTES);
     if (len($data) > $maxBytes) {
         throw Error{
@@ -1551,7 +1551,7 @@ export func readWith(data as bytes, opts as ReadOptions) {
  * @example
  *   def c as epub.Resource init epub.resource($b, $b.cover);
  */
-export func resource(b as Book, href as string) {
+export func resource(b as Book, href as string) as Resource {
     def want as string init cleanPath(splitFragment($href)[0]);
     for (def r in $b.resources) {
         if ($r.href == $want) {
