@@ -31,7 +31,7 @@ Out of scope, on purpose:
 
 It is a deck rather than part of the interpreter because nothing in core
 needs it and the format keeps moving (EPUB 2, 3.0, 3.3). It is built on core
-libraries: `archive` (unpacking), `xml`, `regex`, `crc`, `hash`, `encoding`,
+libraries: `archive` (unpacking), `xml`, `regex`, `hash`, `encoding`,
 `compress`, and the bundled `markdown` and `html` modules.
 
 ## Decisions
