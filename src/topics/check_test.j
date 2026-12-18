@@ -14,7 +14,8 @@ func linkedBook() {
         $b,
         "one.xhtml",
         "One",
-        '<h1 id="top">One</h1><p><a href="text/two.xhtml#end">on</a> <img src="img/a.png" alt=""/>' +
+        '<h1 id="top">One</h1><p><a href="text/two.xhtml#end">on</a> <img src="img/a.png" ' +
+            'alt=""/>' +
             '<a href="https://example.org/x.html">web</a> <a href="mailto:a@b.c">mail</a>' +
             '<a href="#top">up</a></p>');
     $b = chapter(

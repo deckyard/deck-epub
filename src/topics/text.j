@@ -638,7 +638,9 @@ func walkDeep(n as html.Node, st as TextState) {
 # section (group 1), a processing instruction, a declaration, or a tag (end
 # slash, local name without its prefix, empty-element slash). Attribute values are quoted, so a `>`
 # in one does not end its tag.
-def const TOKEN as string init '(?s)<!--.*?-->|<!\[CDATA\[(.*?)\]\]>|<\?.*?\?>|<![A-Za-z](?:[^>\[]|\[[^\]]*\])*>|<(/?)(?:[A-Za-z_][A-Za-z0-9_.-]*:)?([A-Za-z_][A-Za-z0-9_.-]*)(?:[^>"' +
+def const TOKEN as string init '(?s)<!--.*?-->|<!\[CDATA\[(.*?)\]\]>|<\?.*?\?>|' +
+    '<![A-Za-z](?:[^>\[]|\[[^\]]*\])*>|' +
+    '<(/?)(?:[A-Za-z_][A-Za-z0-9_.-]*:)?([A-Za-z_][A-Za-z0-9_.-]*)(?:[^>"' +
     "'" + ']|"[^"]*"|' + "'[^']*'" + ')*?(/?)>';
 
 # The tags `onOpen` and `onClose` act on; for any other tag (an inline `<span>`,

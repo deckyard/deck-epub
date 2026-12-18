@@ -32,7 +32,8 @@ $b = epub.chapters(
         epub.ChapterSource{
             href: "cover.xhtml",
             title: "Cover",
-            body: '<section epub:type="cover"><img src="img/cover.png" alt="Field Notes"/></section>',
+            body: '<section epub:type="cover"><img src="img/cover.png" alt="Field Notes"/>' +
+                '</section>',
             markdown: false
         },
         epub.ChapterSource{
@@ -47,7 +48,8 @@ $b = epub.chapters(
             href: "text/two.xhtml",
             title: "Conclusions",
             body: '<h1 id="c">Conclusions</h1>' +
-                '<p epub:type="epigraph">That brain of mine is something more than merely mortal.</p>',
+                '<p epub:type="epigraph">That brain of mine is something more than merely ' +
+                'mortal.</p>',
             markdown: false
         }
     ]);
