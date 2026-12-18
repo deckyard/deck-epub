@@ -32,14 +32,15 @@ img { max-width: 100%; }
 def const RESERVED_IDS as list of string init ["nav", "ncx", "pub-id"];
 
 # An XML name, as manifest ids are: a letter (any script) or `_`, then
-# letters, digits, `.`, `_` and `-`. Before, ASCII only, which refused the
+# letters, digits, `.`, `_` and `-`. Not ASCII only, which would refuse the
 # Japanese ids of a read book (kusamakura sample).
 def const ID_SHAPE as string init '^[\p{L}_][\p{L}\p{N}._-]*$';
 # A W3C date (W3CDTF, the profile of ISO 8601 EPUBCheck reads `dc:date`
 # with): a year, a month, a day, then a time to the minute or second (with
 # fractions) and a zone. Anything else draws EPUBCheck's OPF-053 warning.
 def const DATE_SHAPE as string init '^[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01])' +
-    '(T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9]))?)?)?$';
+    '(T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]+)?)?(Z|[+-]([01][0-9]|' +
+    '2[0-3]):[0-5][0-9]))?)?)?$';
 
 def const MODIFIED_SHAPE as string init '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$';
 
@@ -820,7 +821,7 @@ func tocOf(b as Book) {
 
 # The deepest table of contents level `build` writes. Each level is two
 # elements of nav.xhtml (`<li><ol>`), and the `html` parser that reads it
-# back stops at 256 (512 before Jennifer 0.28.0); deeper, `xml.append`
+# back stops at 256; deeper, `xml.append`
 # itself refuses the tree (kind "limit"). Books nest a few levels.
 def const MAX_TOC_LEVEL as int init 100;
 
@@ -1609,7 +1610,7 @@ func checkBook(b as Book) {
  * @return {bytes} the EPUB file
  * @throws {EpubError} reason "input" for a book without chapters, a used
  *   href or id, a `date` that is not a W3C date, a bad `direction`, or a
- *   cover that is not one of its images; "toc" for a table
+ *   cover that is neither one of its images nor a chapter; "toc" for a table
  *   of contents that does not nest or points outside the chapters
  * @throws {Error} kind "limit" for a table of contents nested deeper than
  *   100 levels

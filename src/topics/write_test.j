@@ -49,8 +49,8 @@ func testAChapterIsAWellFormedXmlDocument() {
 }
 
 # The body is decoded with the XHTML namespace as its default, so it stays in
-# that namespace inside the page; decoded without it, it was written out as
-# `<body xmlns="">`, an element no reader knows.
+# that namespace inside the page; decoded without it, it would be written out
+# as `<body xmlns="">`, an element no reader knows.
 func testTheBodyStaysInTheXhtmlNamespace() {
     def b as Book init chapter(book("B", "en"), "c.xhtml", "C", '<p epub:type="note">n</p>');
     def out as string init $b.chapters[0].content;
@@ -183,7 +183,8 @@ func testThePackageListsEverything() {
         '<item id="ch1" href="intro.xhtml" media-type="application/xhtml+xml"/>');
     testing.assertContains(
         $opf,
-        '<item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>');
+        '<item id="cover-image" href="cover.jpg" media-type="image/jpeg" ' +
+            'properties="cover-image"/>');
     testing.assertContains($opf, '<itemref idref="ch1"/>');
     testing.assertContains($opf, '<itemref idref="ch2"/>');
     testing.assertFalse(strings.contains($opf, "toc.ncx"));
@@ -332,7 +333,8 @@ func testATableOfContentsNests() {
     testing.assertContains(
         $nav,
         '<ol><li><a href="intro.xhtml">Intro</a></li><li><span>Part</span><ol>' +
-            '<li><a href="text/two.xhtml">Two</a><ol><li><a href="text/two.xhtml#t">Deep</a></li></ol></li>' +
+            '<li><a href="text/two.xhtml">Two</a><ol><li><a href="text/two.xhtml#t">Deep</a></li>' +
+            '</ol></li>' +
             '<li><a href="intro.xhtml#x">Back</a></li></ol></li></ol>');
     testing.assertEqual(buildReason($b), "");
 }
@@ -386,7 +388,7 @@ func testANonLinearChapterIsMarkedInTheSpine() {
 # A read book whose navigation document is in its spine keeps it as a
 # chapter with the `nav` property. `build` writes its own nav.xhtml, and a
 # package names exactly one, so the chapter loses the property (EPUBCheck
-# RSC-005 on a rebuilt Moby-Dick sample before this).
+# RSC-005 otherwise, as on a rebuilt Moby-Dick sample).
 func testOnlyTheWrittenNavigationDocumentIsTheNav() {
     def b as Book init sampleBook();
     $b.chapters[0].properties = "nav svg";
@@ -423,14 +425,11 @@ func testHrefsDifferingOnlyInCaseClash() {
 # `xml.encode` counts too.
 
 # A table of contents deeper than nav.xhtml can be read back (the `html`
-# parser stops at 256 elements from Jennifer 0.28.0 on, 512 before, two per
-# level) is a reached cap. Before the
-# cap, level 300 built a book `read` refused and level 600 failed in
-# `xml.append` (kind "runtime" then; "limit" since the interpreter's M28.68).
-# On the tiny build the interpreter's value nesting cap stops reading
-# nav.xhtml back past level 11, so `build` refuses there (TINY_TOC_LEVEL);
-# before that cap (jennifer 0.26.0) it wrote levels 12 to 28, which `read`
-# then refused.
+# parser stops at 256 elements, two per level) is a reached cap: past it,
+# `build` would write a book `read` refuses, and `xml.append` throws "limit"
+# deeper still. On the tiny build the interpreter's value nesting cap stops
+# reading nav.xhtml back past level 11, so `build` refuses there
+# (TINY_TOC_LEVEL) rather than write levels `read` would refuse.
 func testATableOfContentsDeeperThanTheCapIsALimit() {
     def deepest as int init maxTocLevel();
     def b as Book init chapter(book("B", "en"), "c.xhtml", "C", "<p>x</p>");
@@ -594,8 +593,8 @@ func testACompressedBookIsSmallerAndReadsTheSame() {
 
 # --- dates, encoded names, read books made writable ---------------------------
 
-# `build` refuses a `dc:date` EPUBCheck would warn about (OPF-053); before,
-# "May 2020" was written as given.
+# `build` refuses a `dc:date` EPUBCheck would warn about (OPF-053), such as
+# "May 2020".
 func testANonW3cDateIsRefused() {
     def b as Book init sampleBook();
     for (def good in [
@@ -652,8 +651,8 @@ func testUnicodeNamesRoundTrip() {
 
 # A read book with its navigation document in the spine as `nav.xhtml`, id
 # `nav`, is written with that document as an ordinary chapter, renamed
-# `nav-old.xhtml` / `nav-old1`, and its table of contents entries follow it.
-# Before, `build` refused the book as using the href twice.
+# `nav-old.xhtml` / `nav-old1`, and its table of contents entries follow it,
+# rather than the book being refused as using the href twice.
 func testANavigationDocumentInTheSpineIsRenamed() {
     def b as Book init sampleBook();
     $b = chapter(
@@ -676,8 +675,8 @@ func testANavigationDocumentInTheSpineIsRenamed() {
 }
 
 # A picture in the spine (a chapter without content, its bytes a resource)
-# is written as a generated XHTML page beside it that shows it. Before,
-# `build` refused the href used twice.
+# is written as a generated XHTML page beside it that shows it, rather than
+# refused as an href used twice.
 func testAPictureInTheSpineIsWrappedInAPage() {
     def b as Book init book("Comic", "ja");
     $b = image($b, "img/p1.jpg", bytesOf("jpg"));
@@ -707,7 +706,7 @@ func testAPictureInTheSpineIsWrappedInAPage() {
     testing.assertEqual(buildReason($b), "input");
 }
 
-# --- round 5: spaces, rename, dates, rendition, landmarks, pages -------------
+# --- spaces, rename, dates, rendition, landmarks, pages ----------------------
 
 # A read book may have spaces in its names; `build` refuses them (a space
 # draws EPUBCheck PKG-010), and `rename` gives the book names it takes,
@@ -879,7 +878,8 @@ func testLandmarksAndPagesAreWrittenAndReadBack() {
         '<li><a epub:type="bodymatter" href="text/two.xhtml">Go</a></li></ol></nav>');
     testing.assertContains(
         $nav,
-        '<nav epub:type="page-list" id="page-list" hidden="hidden"><ol><li><a href="intro.xhtml">1</a>');
+        '<nav epub:type="page-list" id="page-list" hidden="hidden"><ol><li>' +
+            '<a href="intro.xhtml">1</a>');
     testing.assertEqual(
         check($b),
         ['landmark "cover": "img/dot.png" is not in a chapter; build leaves it out']);
@@ -887,8 +887,8 @@ func testLandmarksAndPagesAreWrittenAndReadBack() {
     testing.assertEqual(read(build($b)), $b);
 }
 
-# Manifest ids are XML names, which take letters of any script; before,
-# `build` refused a read book's id "表紙" (the kusamakura sample).
+# Manifest ids are XML names, which take letters of any script: `build`
+# takes a read book's id "表紙" (the kusamakura sample).
 func testIdsMayBeUnicodeXmlNames() {
     def b as Book init sampleBook();
     $b.chapters[0].id = "表紙";
@@ -897,19 +897,21 @@ func testIdsMayBeUnicodeXmlNames() {
     testing.assertEqual(buildReason($b), "input");
 }
 
-# --- round 6: rebuild conversions, cover pages, media overlays ---------------
+# --- rebuild conversions, cover pages, media overlays ------------------------
 
 def const XHTML11 as string init '<?xml version="1.0" encoding="utf-8"?>' +
-    '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">' +
+    '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" ' +
+    '"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">' +
     '<html xmlns="http://www.w3.org/1999/xhtml"><head>' +
     '<meta http-equiv="Content-Type" content="text/html; charset=iso-8859-1"/>' +
     '<meta content="text/css" http-equiv="Content-Style-Type"/><title>Old</title></head>' +
-    '<body><table summary="A table" class="t"><tr><td>1</td></tr></table><p>Text.</p></body></html>';
+    '<body><table summary="A table" class="t"><tr><td>1</td></tr></table><p>Text.</p></body>' +
+    '</html>';
 
 # An EPUB 2 chapter is written as HTML5: the HTML5 doctype, without the
 # `<meta http-equiv>` and the table `summary` HTML5 forbids; the text is the
-# same, and a note says what was dropped. Before, it was written as it was
-# (EPUBCheck HTM-004 and RSC-005).
+# same, and a note says what was dropped (EPUBCheck HTM-004 and RSC-005
+# otherwise).
 func testAnXhtml11ChapterIsWrittenAsHtml5() {
     def b as Book init sampleBook();
     $b.chapters[0].content = XHTML11;
@@ -923,7 +925,8 @@ func testAnXhtml11ChapterIsWrittenAsHtml5() {
     testing.assertEqual(
         $w.notes,
         [
-            'chapter "intro.xhtml" is XHTML 1.1; written as HTML5, dropping 2 <meta http-equiv> and 1 table summary'
+            'chapter "intro.xhtml" is XHTML 1.1; written as HTML5, dropping 2 <meta http-equiv> ' +
+                'and 1 table summary'
         ]);
     testing.assertEqual(entryOf(build($b), "OEBPS/intro.xhtml"), $page);
     # A page the builders made is left alone.
@@ -956,8 +959,7 @@ func testWritableDropsEmptyTocHeadings() {
 
 # The cover may be a chapter: an SVG page carries `cover-image`, and both an
 # SVG and an XHTML page are named by `<meta name="cover">` and the cover
-# landmark; it reads back as the cover. Before, `build` refused a cover that
-# was not an image file.
+# landmark; it reads back as the cover. A cover need not be an image file.
 func testTheCoverMayBeAPage() {
     def b as Book init sampleBook();
     $b = chapter($b, "cover.xhtml", "Cover", "<p>A cover</p>");

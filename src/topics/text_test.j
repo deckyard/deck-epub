@@ -84,7 +84,8 @@ func testAWellFormedChapterIsTokenized() {
 }
 
 def const FULL_PAGE as string init '<?xml version="1.0" encoding="utf-8"?>' +
-    '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">' +
+    '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" ' +
+    '"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">' +
     '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title>' +
     '<style type="text/css">/*<![CDATA[*/ p > a { } /*]]>*/</style></head>' +
     '<body class="x"><!-- a comment <p>hidden</p> -->' +
@@ -167,9 +168,9 @@ func testTheActiveTagsAreTheOnesTheEventsActOn() {
 
 # A page of 200 nested elements, far deeper than the tiny build's 120 nested
 # calls, is walked with an explicit stack, read as HTML (not well formed) or
-# not; before, `walk`, `findTags` and `gatherText` recursed once per level.
-# It stays under the `html` parser's nesting cap (256 from Jennifer 0.28.0
-# on, 512 before); a page past both is kind "limit". The tiny build's value
+# not, so `walk`, `findTags` and `gatherText` make no call per level. It
+# stays under the `html` parser's nesting cap (256); a page past both is kind
+# "limit". The tiny build's value
 # nesting cap (64 levels, two per element) stops the `html` parse of the
 # 200-level page first, as kind "limit" too.
 func testADeeplyNestedPageIsWalkedWithoutRecursion() {

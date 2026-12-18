@@ -60,9 +60,7 @@ export func readOptions() as ReadOptions {
     };
 }
 
-# The largest int: a cap that is no cap (`math.MAX_INT` from Jennifer
-# 0.28.0 on, whose `archive` refuses a negative one; written out so 0.27.0
-# runs it too).
+# The largest int: a cap that is no cap (`archive` refuses a negative one).
 def const NO_LIMIT as int init 9223372036854775807;
 
 # A cap as configured: 0 is the default, a negative value is no cap
@@ -88,7 +86,7 @@ func checkZip(data as bytes) {
 
 # The OCF rule for `mimetype`: the first entry, stored, holding exactly
 # `application/epub+zip`. What the raw first local header says decides
-# whether it holds; an unpacked entry no longer says how it was stored. A
+# whether it holds; an unpacked entry does not say how it was stored. A
 # book that breaks it in form only (`mimetype` deflated, not first, or with
 # trailing whitespace) is read, and the note returned says how; one without
 # a `mimetype`, or with other content, is refused. "" for a perfect one.
@@ -119,7 +117,7 @@ func mimetypeNote(data as bytes, a as Archive, methods as map of string to int) 
 }
 
 # The compression method of every entry, read from the central directory,
-# since an unpacked entry no longer says how it was stored. `unpack` has
+# since an unpacked entry does not say how it was stored. `unpack` has
 # already accepted the archive; a directory this cannot walk (zip64, a
 # comment that hides the end record) gives what it found so far.
 func entryMethods(data as bytes) {
@@ -322,7 +320,7 @@ func legacyCodec(charset as string) {
 # valid UTF-8 document that declares Latin-1 is read as UTF-8 (its bytes
 # would turn to mojibake otherwise); bytes that are not UTF-8 are decoded
 # with the declared ISO-8859 or Windows code page, and noted. Without such a
-# declaration they are refused, as before.
+# declaration they are refused.
 func documentText(a as Archive, name as string, reason as string, page as bool) {
     def data as bytes init entryData($a, $name);
     if (len($data) >= 2 and
@@ -1123,7 +1121,8 @@ func fallbackOf(m as Manifest, byId as map of string to int, item as Item) {
         if (maps.has($seen, $next)) {
             fail(
                 "package",
-                "the fallback chain of spine item " + shown($item.id) + " loops at " + shown($next));
+                "the fallback chain of spine item " + shown($item.id) + " loops at " +
+                    shown($next));
         }
         $seen[$next] = true;
         $at = $m.items[$byId[$next]];
@@ -1513,7 +1512,7 @@ export func readWith(data as bytes, opts as ReadOptions) as Book {
             continue;
         }
         # The bytes go straight into the Resource: bound to a variable first,
-        # every file of the book was copied once more.
+        # every file of the book would be copied once more.
         $b.resources[] = Resource{
             id: $it.id,
             href: $it.href,

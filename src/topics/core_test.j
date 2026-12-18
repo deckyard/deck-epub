@@ -122,7 +122,7 @@ func testPropertiesAreSpaceSeparated() {
 
 # Hrefs may hold any Unicode letter; they are refused for what climbs out of
 # the book, what OCF forbids in a file name, and a space, which EPUBCheck
-# warns about (PKG-010). Before, "a b.xhtml" was accepted.
+# warns about (PKG-010), as in "a b.xhtml".
 func testHrefsTheWriterAccepts() {
     checkHref("ch01.xhtml", "chapter");
     checkHref("text/part-1/a_b.xhtml", "chapter");

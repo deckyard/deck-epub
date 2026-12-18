@@ -182,7 +182,7 @@ func testWhatIsNotAnEpubIsRefused() {
     # A mimetype written with deflate (method 8) by `archive.pack`.
     def packed as bytes init archive.pack(
         "zip",
-        [archive.Entry{name: "mimetype", data: bytesOf(MIMETYPE), mode: 0, mtime: 0}]);
+        [archive.Entry{name: "mimetype", data: bytesOf(MIMETYPE), mode: 420, mtime: 0}]);
     if ($packed[8] == 8) {
         testing.assertEqual(readReason($packed), "container");
     }
@@ -201,7 +201,8 @@ func testTheContainerIsReadStrictly() {
     testing.assertEqual(readReason(handMade([$foreign, $opf, $page])), "container");
     def noRoot as File init File{
         name: "META-INF/container.xml",
-        data: bytesOf('<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles/></container>')
+        data: bytesOf('<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">' +
+            '<rootfiles/></container>')
     };
     testing.assertEqual(readReason(handMade([$noRoot, $opf, $page])), "container");
     def outside as File init File{
@@ -357,7 +358,8 @@ func utf16(text as string, order as string) {
 }
 
 func testUtf16DocumentsAreRead() {
-    def page as string init '<?xml version="1.0" encoding="UTF-16"?><html xmlns="http://www.w3.org/1999/xhtml">' +
+    def page as string init '<?xml version="1.0" encoding="UTF-16"?>' +
+        '<html xmlns="http://www.w3.org/1999/xhtml">' +
         "<head><title>P\u00e4ge \U0001D11E</title></head><body><p>Caf\u00e9</p></body></html>";
     for (def order in ["le", "be"]) {
         def b as Book init read(handMade([
@@ -416,9 +418,8 @@ func minimalFiles() {
 }
 
 # A `mimetype` that is right in content but not in form (deflated, not the
-# first entry, followed by a newline) is read, with a note saying so. Before,
-# each was refused with reason "container". A missing one, or other content,
-# is still refused.
+# first entry, followed by a newline) is read, with a note saying so. A
+# missing one, or other content, is refused with reason "container".
 func testAnImperfectMimetypeIsReadWithANote() {
     def files as list of File init minimalFiles();
     def last as bytes init zipOf(
@@ -433,9 +434,9 @@ func testAnImperfectMimetypeIsReadWithANote() {
         read($nl).notes,
         ["the mimetype entry is followed by whitespace; read anyway"]);
     def all as list of archive.Entry;
-    $all[] = archive.Entry{name: "mimetype", data: bytesOf(MIMETYPE), mode: 0, mtime: 0};
+    $all[] = archive.Entry{name: "mimetype", data: bytesOf(MIMETYPE), mode: 420, mtime: 0};
     for (def f in $files) {
-        $all[] = archive.Entry{name: $f.name, data: $f.data, mode: 0, mtime: 0};
+        $all[] = archive.Entry{name: $f.name, data: $f.data, mode: 420, mtime: 0};
     }
     def packed as bytes init archive.pack("zip", $all);
     if ($packed[8] == 8) {
@@ -449,8 +450,8 @@ func testAnImperfectMimetypeIsReadWithANote() {
     testing.assertEqual(read(minimalBook(PAGE, [])).notes, []);
 }
 
-# A manifest item whose file the archive lacks is left out, with a note;
-# before, the whole book was refused. A spine item that names it still is.
+# A manifest item whose file the archive lacks is left out, with a note. A
+# spine item that names it refuses the book.
 func testAMissingManifestFileIsLeftOutWithANote() {
     def b as Book init read(withOpf(opfWith(
         META,
@@ -475,8 +476,8 @@ func testAMissingManifestFileIsLeftOutWithANote() {
 }
 
 # A manifest href that matches an archive name only when case is ignored
-# reads that file, with a note; before, the book was refused. When several
-# names match, it still is.
+# reads that file, with a note. When several names match, the book is
+# refused.
 func testAFileFoundIgnoringCaseIsReadWithANote() {
     def opf as string init strings.replace(opfWith(META, ""), 'href="ch.xhtml"', 'href="CH.xhtml"');
     def files as list of File init [
@@ -504,9 +505,8 @@ func withChapter(data as bytes) {
 }
 
 # A chapter in a legacy charset it declares (XML declaration, `<meta
-# charset>`, `http-equiv`) is decoded with it, with a note; before, it was
-# refused. Undeclared, it still is. A package document or NCX may declare
-# one in its XML declaration.
+# charset>`, `http-equiv`) is decoded with it, with a note. Undeclared, it is
+# refused. A package document or NCX may declare one in its XML declaration.
 func testDeclaredLegacyCharsetsAreDecoded() {
     def latin as bytes init encoding.encode(
         "iso-8859-1",
@@ -544,8 +544,8 @@ func testDeclaredLegacyCharsetsAreDecoded() {
     testing.assertContains($d.notes[0], "read as windows-1252");
 }
 
-# An href starting with `/` is relative to the container root; before, it was
-# joined to the package directory (`OPS/OPS/x.png`) and the book refused.
+# An href starting with `/` is relative to the container root, not joined to
+# the package directory (`OPS/OPS/x.png`).
 func testAnAbsoluteManifestHrefIsFromTheRoot() {
     def b as Book init read(handMade([
         File{name: "META-INF/container.xml", data: bytesOf(containerFor("OPS/package.opf"))},
@@ -606,10 +606,13 @@ func testTheNavigationDocumentIsReadAsHtml() {
 }
 
 func testAnNcxIsReadStrictly() {
-    def ncx as string init '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">' +
+    def ncx as string init '<?xml version="1.0"?>' +
+        '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">' +
         '<head/><docTitle><text>T</text></docTitle><navMap>' +
-        '<navPoint id="a" playOrder="1"><navLabel><text>One</text></navLabel><content src="ch.xhtml"/>' +
-        '<navPoint id="b" playOrder="2"><navLabel><text> Inner </text></navLabel><content src="ch.xhtml#i"/></navPoint>' +
+        '<navPoint id="a" playOrder="1"><navLabel><text>One</text></navLabel>' +
+        '<content src="ch.xhtml"/>' +
+        '<navPoint id="b" playOrder="2"><navLabel><text> Inner </text></navLabel>' +
+        '<content src="ch.xhtml#i"/></navPoint>' +
         '</navPoint></navMap></ncx>';
     def opf as string init strings.replace(
         opfWith(META, '<item id="toc" href="toc.ncx" media-type="application/x-dtbncx+xml"/>'),
@@ -644,11 +647,13 @@ def const ADEPT_ENCRYPTION as string init '<?xml version="1.0"?>' +
     '<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">' +
     '<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#">' +
     '<EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/>' +
-    '<KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#"><resource xmlns="http://ns.adobe.com/adept">urn:uuid:1</resource></KeyInfo>' +
+    '<KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#">' +
+    '<resource xmlns="http://ns.adobe.com/adept">urn:uuid:1</resource></KeyInfo>' +
     '<CipherData><CipherReference URI="OPS/ch.xhtml"/></CipherData></EncryptedData></encryption>';
 
 func encryptionFor(algorithm as string, uri as string) {
-    return '<?xml version="1.0"?><encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">' +
+    return '<?xml version="1.0"?><encryption ' +
+        'xmlns="urn:oasis:names:tc:opendocument:xmlns:container">' +
         '<EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#">' +
         '<EncryptionMethod Algorithm="' + $algorithm + '"/>' +
         '<CipherData><CipherReference URI="' + $uri +
@@ -796,11 +801,10 @@ func testLinksResolveAgainstTheirFile() {
     testing.assertEqual(resolve("ch1.xhtml", "mailto:a@b.c"), "mailto:a@b.c");
 }
 
-# --- round 5: mislabels, landmarks, page lists, fallbacks, renditions --------
+# --- mislabels, landmarks, page lists, fallbacks, renditions -----------------
 
 # Valid UTF-8 that declares Latin-1 is read as UTF-8, and the mismatch is a
-# note; before, it was read silently. Pure ASCII, the same in both, is not
-# noted.
+# note. Pure ASCII, the same in both, is not noted.
 func testAUtf8DocumentLabelledLatin1IsNoted() {
     def page as string init '<?xml version="1.0" encoding="iso-8859-1"?>' +
         '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>T</title></head>' +
@@ -819,7 +823,8 @@ func testLandmarksAndPagesAreReadFromTheNav() {
     def nav as string init '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" ' +
         'xmlns:epub="http://www.idpf.org/2007/ops"><body>' +
         '<nav epub:type="toc"><ol><li><a href="../ch.xhtml">One</a></li></ol></nav>' +
-        '<nav epub:type="landmarks"><ol><li><a epub:type="bodymatter" href="../ch.xhtml">Begin</a></li>' +
+        '<nav epub:type="landmarks"><ol><li>' +
+        '<a epub:type="bodymatter" href="../ch.xhtml">Begin</a></li>' +
         '<li><a epub:type="toc" href="nav.xhtml#toc">Contents</a></li></ol></nav>' +
         '<nav epub:type="page-list"><ol><li><a href="../ch.xhtml#p1">1</a></li>' +
         '<li><a href="../ch.xhtml#p2">ii</a></li></ol></nav></body></html>';
@@ -829,7 +834,8 @@ func testLandmarksAndPagesAreReadFromTheNav() {
     testing.assertEqual(len($b.toc), 0);
     def opf as string init opfWith(
         META,
-        '<item id="nav" href="toc/nav.xhtml" properties="nav" media-type="application/xhtml+xml"/>');
+        '<item id="nav" href="toc/nav.xhtml" properties="nav" ' +
+            'media-type="application/xhtml+xml"/>');
     def c as Book init read(handMade([
         File{name: "META-INF/container.xml", data: bytesOf(containerFor("OPS/package.opf"))},
         File{name: "OPS/package.opf", data: bytesOf($opf)},
@@ -844,16 +850,21 @@ func testLandmarksAndPagesAreReadFromTheNav() {
         ]);
     testing.assertEqual(
         $c.pages,
-        [PageTarget{label: "1", href: "ch.xhtml#p1"}, PageTarget{label: "ii", href: "ch.xhtml#p2"}]);
+        [
+            PageTarget{label: "1", href: "ch.xhtml#p1"},
+            PageTarget{label: "ii", href: "ch.xhtml#p2"},
+        ]);
 }
 
 # An EPUB 2 book's `<guide>` gives its landmarks, types mapped to EPUB 3
 # names, and its NCX `<pageList>` its pages.
 func testTheGuideAndTheNcxPageListAreRead() {
-    def ncx as string init '<?xml version="1.0"?><ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">' +
+    def ncx as string init '<?xml version="1.0"?>' +
+        '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">' +
         '<head/><docTitle><text>T</text></docTitle><navMap><navPoint id="a" playOrder="1">' +
         '<navLabel><text>One</text></navLabel><content src="ch.xhtml"/></navPoint></navMap>' +
-        '<pageList><pageTarget id="p1" type="normal" value="1" playOrder="2"><navLabel><text>1</text>' +
+        '<pageList><pageTarget id="p1" type="normal" value="1" playOrder="2"><navLabel>' +
+        '<text>1</text>' +
         '</navLabel><content src="ch.xhtml#p1"/></pageTarget></pageList></ncx>';
     def opf as string init strings.replace(
         strings.replace(
@@ -883,7 +894,8 @@ func testTheGuideAndTheNcxPageListAreRead() {
 # picture keeps its place (the samples' comics all fall back to one generic
 # page), and so does an item whose fallback is in the spine already.
 func testASpineFallbackChainIsFollowed() {
-    def items as string init '<item id="p" href="p.dtb" media-type="application/x-custom" fallback="q"/>' +
+    def items as string init '<item id="p" href="p.dtb" media-type="application/x-custom" ' +
+        'fallback="q"/>' +
         '<item id="q" href="q.gif" media-type="image/gif" fallback="c2"/>' +
         '<item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/>';
     def opf as string init strings.replace(
@@ -966,7 +978,7 @@ func testRenditionPropertiesAreRead() {
 # The book's own navigation document is kept as a file when a chapter links
 # into it (an index pointing at its entries), and `writable` makes it a
 # chapter out of the reading order, renamed from nav.xhtml and the links to
-# it following. Before, `read` dropped it and the links led nowhere.
+# it following, so the links do not lead nowhere.
 func testALinkedNavigationDocumentIsKept() {
     def nav as string init '<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml" ' +
         'xmlns:epub="http://www.idpf.org/2007/ops"><head><title>Nav</title></head><body>' +
@@ -996,7 +1008,7 @@ func testALinkedNavigationDocumentIsKept() {
     def back as Book init read(build($w));
     testing.assertEqual(len($back.chapters), 2);
     testing.assertEqual(check($back), []);
-    # Not linked, it is left out as before.
+    # Not linked, it is left out.
     $files[2] = File{name: "OPS/ch.xhtml", data: bytesOf(PAGE)};
     testing.assertEqual(len(read(handMade($files)).resources), 0);
 }
@@ -1027,13 +1039,13 @@ func testMediaOverlaysAreRead() {
         ]);
 }
 
-# A navigation document nesting 121 levels is read with an explicit stack;
-# before, `navItems` recursed once per level, past the tiny build's 120
-# nested calls. At two elements a level, plus `html`, `body`, `nav`, `ol`
-# and the last `li` and `a`, it is 248 elements deep, under the `html`
-# parser's nesting cap (256 from Jennifer 0.28.0 on, 512 before); 300
-# levels are past both, kind "limit". On the tiny build the 121-level parse
-# stops first, at the value nesting cap, as kind "limit" too. An NCX
+# A navigation document nesting 121 levels is read with an explicit stack,
+# not a call per level, which would pass the tiny build's 120 nested calls.
+# At two elements a level, plus `html`, `body`, `nav`, `ol` and the last `li`
+# and `a`, it is 248 elements deep, under the `html` parser's nesting cap
+# (256); 300 levels are past both, kind "limit". On the tiny build the
+# 121-level parse stops first, at the value nesting cap, as kind "limit"
+# too. An NCX
 # nesting 50 (under the tiny build's `xml` cap of 64) is read on both.
 func testDeepTablesOfContentsAreReadWithoutRecursion() {
     testing.assertEqual(navKind(navNested(300)), "limit");
@@ -1048,7 +1060,8 @@ func testDeepTablesOfContentsAreReadWithoutRecursion() {
     }
     def points as string init "";
     for (def i in 0..50) {
-        $points = $points + '<navPoint><navLabel><text>P</text></navLabel><content src="ch.xhtml"/>';
+        $points = $points + '<navPoint><navLabel><text>P</text></navLabel>' +
+            '<content src="ch.xhtml"/>';
     }
     def ncx as xml.Value init xml.decode('<ncx><navMap>' + $points +
         strings.replicate("</navPoint>", 50) + "</navMap></ncx>");
@@ -1080,8 +1093,7 @@ func navKind(nav as string) {
 }
 
 # A chapter nested past the `xml` parser's cap is read as HTML rather than
-# refusing the book, as long as the `html` parser (256 levels from Jennifer
-# 0.28.0 on, 512 before) takes it. On
+# refusing the book, as long as the `html` parser (256 levels) takes it. On
 # the default build the `xml` cap (1000) is above the `html` one, so a
 # chapter past it is still "limit". On the tiny build the `xml` cap is 64,
 # but the interpreter's value nesting cap stops the `html` parse at about 31
