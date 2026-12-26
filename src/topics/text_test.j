@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - white-box tests for plain text and the HTML reading: entities, the
 # `html` fallback for chapters that are not XML, and the agreement of the two
@@ -33,11 +33,12 @@ func testCharacterReferencesAreDecoded() {
     testing.assertEqual(entityFor("yuml"), "\u00FF");
     testing.assertEqual(entityFor("mdash"), "\u2014");
     testing.assertEqual(entityFor("Omega"), "\u03A9");
-    testing.assertEqual(entityFor("quot"), '"');
+    testing.assertEqual(entityFor("quot"), "&quot;");
+    testing.assertEqual(entityFor("#39"), "&apos;");
     testing.assertEqual(entityFor("#233"), "\u00E9");
     testing.assertEqual(entityFor("#x1F600"), "\U0001F600");
     testing.assertEqual(entityFor("#X41"), "A");
-    # The markup three stay references for the `html` parser.
+    # The markup five stay references for the `html` parser.
     testing.assertEqual(entityFor("amp"), "&amp;");
     testing.assertEqual(entityFor("#60"), "&lt;");
     testing.assertEqual(entityFor("#x26"), "&amp;");
@@ -201,3 +202,13 @@ func parseKind(page as string) {
     return "";
 }
 
+func testAPrivateUseCharacterIsText() {
+    testing.assertEqual(text(chapterFrom("<p>a \uE000 b</p>", true)), "a \uE000 b");
+}
+
+func testALabelNestedDeepKeepsItsLineBreaks() {
+    def open as string init strings.replicate("<b>", 12);
+    def close as string init strings.replicate("</b>", 12);
+    def doc as html.Node init parseHtml("<p>" + $open + "o<i>ne</i><br/>two" + $close + "</p>");
+    testing.assertEqual(inlineText(findTags($doc, "p", [])[0]), "one two");
+}

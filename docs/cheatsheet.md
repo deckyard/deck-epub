@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # epub cheatsheet
 
 Every export of `@deckyard/epub`. The guides are
@@ -50,12 +47,19 @@ kind `"limit"`.
 
 | Function | Returns | Does |
 |---|---|---|
-| `read(data)` | `Book` | reads an EPUB 2 or 3 file with the default caps |
-| `readWith(data, opts)` | `Book` | reads with the caps in `opts` |
-| `readOptions()` | `ReadOptions` | the default caps, to adjust |
+| `read(data, opts?)` | `Book` | reads an EPUB 2 or 3 file, with the caps in `opts` |
 | `text(c)` | `string` | a chapter as plain text, one paragraph per block |
 | `resource(b, href)` | `Resource` | a file of the book by href; reason `"missing"` when absent |
 | `resolve(base, href)` | `string` | a link written in the file `base`, as an href |
+
+## Deprecated
+
+Removed in 0.6.0:
+
+| Function | Use |
+|---|---|
+| `readWith(data, opts)` | `read(data, opts)` |
+| `readOptions()` | `ReadOptions{}` |
 
 ## Types
 
@@ -171,10 +175,10 @@ A field at `0` takes the default, a negative one lifts the cap.
 
 | Field | Meaning |
 |---|---|
-| `maxBytes as int` | the largest EPUB file |
-| `maxEntries as int` | the most archive entries |
-| `maxEntryBytes as int` | the largest unpacked entry |
-| `maxTotalBytes as int` | the most unpacked bytes in all |
+| `maxBytes as int` | the largest EPUB file, `DEFAULT_MAX_BYTES` (128 MiB) |
+| `maxEntries as int` | the most archive entries, `DEFAULT_MAX_ENTRIES` (10000) |
+| `maxEntryBytes as int` | the largest unpacked entry, `DEFAULT_MAX_ENTRY_BYTES` (64 MiB) |
+| `maxTotalBytes as int` | the most unpacked bytes in all, `DEFAULT_MAX_TOTAL_BYTES` (256 MiB) |
 
 ### `EpubError`
 

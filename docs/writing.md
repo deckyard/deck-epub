@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Writing a book
 
 A book starts with `book(title, lang)`, takes its parts one call at a time,
@@ -108,8 +105,8 @@ The archive holds the name as it is (UTF-8), and the package, the navigation
 document and the NCX write it percent-encoded (`kapitel/%C3%BCbung.xhtml`).
 Links you write in a chapter are URLs, so encode them the same way. Refused:
 `.` and `..`, a leading `/`, an empty name, a name ending in a dot, control
-characters, a backslash and `"*:<>?#` (what OCF forbids in a file name, and
-`#`, which starts a fragment), and a space: EPUBCheck warns about a space in
+and private use characters, a backslash and `"*:<>?|#` (what OCF forbids in a
+file name, and `#`, which starts a fragment), and a space: EPUBCheck warns about a space in
 a file name whatever its encoding (PKG-010, "may create interoperability
 issues"), and a built book should pass with no warning. Unicode names pass. `nav.xhtml`, `toc.ncx` and
 `content.opf` are the deck's own. Two hrefs that differ only in case

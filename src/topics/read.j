@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
-# epub - reading a book: `read`, `readWith`, `resource`, `resolve`.
+# epub - reading a book: `read`, `resource`, `resolve`.
 #
 # Strict where the format is the container's: the `mimetype` entry, the
 # container document and the package document must be what the specification
@@ -45,19 +45,14 @@ def struct Item {
 };
 
 /**
- * The default caps of `readWith`, to adjust:
- * `$o = epub.readOptions(); $o.maxBytes = 1048576;`.
+ * The default caps of `read`: the same as `ReadOptions{}`.
  *
+ * @deprecated use `ReadOptions{}`; removed in 0.6.0
  * @return {ReadOptions} `DEFAULT_MAX_BYTES`, `DEFAULT_MAX_ENTRIES`,
  *   `DEFAULT_MAX_ENTRY_BYTES` and `DEFAULT_MAX_TOTAL_BYTES`
  */
 export func readOptions() as ReadOptions {
-    return ReadOptions{
-        maxBytes: DEFAULT_MAX_BYTES,
-        maxEntries: DEFAULT_MAX_ENTRIES,
-        maxEntryBytes: DEFAULT_MAX_ENTRY_BYTES,
-        maxTotalBytes: DEFAULT_MAX_TOTAL_BYTES
-    };
+    return ReadOptions{};
 }
 
 # The largest int: a cap that is no cap (`archive` refuses a negative one).
@@ -95,7 +90,7 @@ func mimetypeNote(data as bytes, a as Archive, methods as map of string to int) 
         fail("container", "the archive has no mimetype entry");
     }
     def content as bytes init entryData($a, "mimetype");
-    if ($content != bytesOf(MIMETYPE) and
+    if (not encoding.isAscii($content) or
         strings.trim(encoding.decode("utf-8", $content)) != MIMETYPE) {
         fail("container", "the mimetype entry does not say " + MIMETYPE);
     }
@@ -170,7 +165,7 @@ func deflatedEntries(methods as map of string to int) {
 # variable there, the whole list would be copied.
 func unpackEntries(data as bytes, opts as ReadOptions) {
     try {
-        return archive.unpackWith(
+        return archive.unpack(
             "zip",
             $data,
             archive.UnpackOptions{
@@ -484,7 +479,8 @@ func deobfuscate(data as bytes, algorithm as string, uid as string, identifiers 
 
 # --- the container and the package --------------------------------------
 
-# The package document's path, from META-INF/container.xml.
+# The package document's path, from META-INF/container.xml. `full-path` is a
+# URL string, so `%20` is a space; a file named exactly as written wins.
 func rootfileOf(a as Archive) {
     def root as xml.Value init strictXml($a, "META-INF/container.xml", "container");
     if (xml.localName($root) != "container" or xml.namespace($root) != OCF_NS) {
@@ -496,6 +492,9 @@ func rootfileOf(a as Archive) {
                 fail("container", "a rootfile has no full-path");
             }
             def full as string init cleanPath(xml.attr($r, "full-path"));
+            if (not hasEntry($a, $full)) {
+                $full = cleanPath(unescapeHref(xml.attr($r, "full-path"), "container"));
+            }
             if ($full == "" or climbsOut($full)) {
                 fail(
                     "container",
@@ -1371,24 +1370,6 @@ func tocFrom(a as Archive, spine as xml.Value, m as Manifest) {
 }
 
 /**
- * Read an EPUB 2 or 3 book with the default caps (see `readWith`).
- *
- * @param data {bytes} the EPUB file
- * @return {Book} its metadata, chapters in reading order, table of contents
- *   and other files
- * @throws {EpubError} kind "epub" (see `readWith`)
- * @throws {Error} kind "limit" past a cap
- * @example
- *   def b as epub.Book init epub.read(fs.readBytes("book.epub"));
- *   for (def c in $b.chapters) {
- *       io.printf("%s\n", $c.title);
- *   }
- */
-export func read(data as bytes) as Book {
-    return readWith($data, readOptions());
-}
-
-/**
  * Read an EPUB 2 or 3 book. The archive is unpacked with `archive`'s
  * zip-slip checks and the caps in `opts`; `META-INF/container.xml` leads to
  * the package document, whose metadata, manifest and spine make the `Book`.
@@ -1406,8 +1387,9 @@ export func read(data as bytes) as Book {
  * ignored. A manifest href starting with `/` is from the container root.
  *
  * @param data {bytes} the EPUB file
- * @param opts {ReadOptions} the caps, from `readOptions()`
- * @return {Book} the book
+ * @param opts? {ReadOptions} the caps
+ * @return {Book} its metadata, chapters in reading order, table of contents
+ *   and other files
  * @throws {EpubError} reason "archive" for a file that is not a zip or holds
  *   an unsafe name; "container" for a missing `mimetype`, one with other
  *   content, or a bad container document; "package" for a package document
@@ -1418,8 +1400,13 @@ export func read(data as bytes) as Book {
  *   "toc" for an unreadable `toc.ncx`
  * @throws {Error} kind "limit" for a file, an entry, the unpacked total or
  *   the entry count past its cap
+ * @example
+ *   def b as epub.Book init epub.read(fs.readBytes("book.epub"));
+ *   for (def c in $b.chapters) {
+ *       io.printf("%s\n", $c.title);
+ *   }
  */
-export func readWith(data as bytes, opts as ReadOptions) as Book {
+export func read(data as bytes, opts? as ReadOptions) as Book {
     def maxBytes as int init capOf($opts.maxBytes, DEFAULT_MAX_BYTES);
     if (len($data) > $maxBytes) {
         throw Error{
@@ -1458,9 +1445,9 @@ export func readWith(data as bytes, opts as ReadOptions) as Book {
     for (def i in 0..len($items)) {
         $byId[$items[$i].id] = $i;
     }
-    def read as Spine init spineOf($a, $spine, $m, $byId, $ns);
-    $b.chapters = $read.chapters;
-    $notes = lists.concat($notes, $read.notes);
+    def inOrder as Spine init spineOf($a, $spine, $m, $byId, $ns);
+    $b.chapters = $inOrder.chapters;
+    $notes = lists.concat($notes, $inOrder.notes);
     if (xml.hasAttr($spine, "page-progression-direction")) {
         def ppd as string init xml.attr($spine, "page-progression-direction");
         if ($ppd == "ltr" or $ppd == "rtl") {
@@ -1538,6 +1525,19 @@ export func readWith(data as bytes, opts as ReadOptions) as Book {
     }
     $b.notes = $notes;
     return $b;
+}
+
+/**
+ * `read` with its caps.
+ *
+ * @deprecated use `read`; removed in 0.6.0
+ * @param data {bytes} the EPUB file
+ * @param opts {ReadOptions} the caps
+ * @return {Book} the book
+ * @throws {EpubError} as `read`
+ */
+export func readWith(data as bytes, opts as ReadOptions) as Book {
+    return read($data, $opts);
 }
 
 /**

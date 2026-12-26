@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Design
 
 ## Scope
@@ -89,7 +86,8 @@ libraries: `archive` (unpacking), `xml`, `regex`, `hash`, `encoding`,
 - **Rebuild conversions.** A read book may hold what the builders never
   make; `build` converts it as it writes (its old navigation document in the
   spine or linked from chapters becomes an ordinary chapter, a picture in
-  the spine gets a page that shows it, an XHTML 1.1 chapter becomes HTML5).
+  the spine gets a page that shows it, an XHTML 1.1 chapter becomes HTML5,
+  a declaration of another charset becomes UTF-8).
   `writable` returns the converted book with a note per conversion, and
   also drops table of contents headings with nothing under them, which
   `build` itself refuses so that a builder's mistake stays visible.
@@ -116,7 +114,7 @@ the file. No message is ever parsed.
 
 Books are untrusted input.
 
-- **Caps**, all adjustable through `readWith`: the EPUB file (128 MiB), the
+- **Caps**, all adjustable through `ReadOptions`: the EPUB file (128 MiB), the
   number of archive entries (10,000), one unpacked entry (64 MiB), and all
   unpacked bytes together (256 MiB, against zip bombs). A table of contents
   deeper than 100 levels is refused by the writer.
@@ -190,9 +188,11 @@ EPUB 3 multiple renditions, and any reading system's rendering.
 
 - Thrown structs keep their fields in a catch, so `EpubError` reaches the
   caller as a struct (the interpreter's thrown-struct milestones).
-- `archive.unpackWith` with entry and total caps, `xml` and `html` caps
+- `archive.unpack` with entry and total caps, `xml` and `html` caps
   that throw kind `"limit"` (the decoder-cap milestone), and the
   `markdown` module's XHTML output.
-- A floor of 0.29.0, for `archive.Entry.stored` (the stored `mimetype`
-  entry). It also covers the UTF-8 codecs of `encoding.encode` / `decode`,
-  `strings.replicate` and `testing.assertThrowsArgs`.
+- A floor of 0.31.0, for optional options structs (`read(data, opts?)`)
+  and `archive.unpack` and `xml.decode` with options. It also covers
+  `archive.Entry.stored` (the stored `mimetype` entry), the UTF-8 codecs of
+  `encoding.encode` / `decode`, `strings.replicate` and
+  `testing.assertThrowsArgs`.

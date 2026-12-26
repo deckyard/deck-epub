@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - writing a book: the builders and `build`.
 #
@@ -74,7 +74,7 @@ func identifierFor(title as string, lang as string) {
 # `epub:type` in it is declared by the page around it.
 func bodyOf(markup as string, href as string) {
     try {
-        return xml.decodeWith(
+        return xml.decode(
             "<body>" + $markup + "</body>",
             xml.DecodeOptions{namespaces: {"": XHTML_NS, "epub": OPS_NS}});
     } catch (e) {
@@ -286,6 +286,7 @@ func newChapter(
     if (strings.trim($label) == "") {
         $label = $b.title;
     }
+    checkText($label, "chapter title");
     def link as string init "";
     if ($css) {
         $link = upTo($href) + CSS_HREF;
@@ -308,6 +309,7 @@ func newTocEntry(e as TocEntry) {
     if (strings.trim($e.title) == "") {
         fail("input", "a table of contents entry needs a title");
     }
+    checkText($e.title, "table of contents entry");
     if ($e.level < 0) {
         fail("input", "a table of contents level cannot be negative");
     }
@@ -330,6 +332,7 @@ export func book(title as string, lang as string) as Book {
     if (strings.trim($title) == "") {
         fail("input", "a book needs a title");
     }
+    checkText($title, "title");
     if (not regex.matches('^[A-Za-z]{1,8}(-[A-Za-z0-9]{1,8})*$', $lang)) {
         fail("input", "language " + shown($lang) + " is not a BCP 47 tag");
     }
@@ -375,12 +378,14 @@ export func book(title as string, lang as string) as Book {
  * @param b {Book} the book
  * @param name {string} the author's name, not blank
  * @return {Book} the book with the author
- * @throws {EpubError} reason "input" for a blank name
+ * @throws {EpubError} reason "input" for a blank name or one with a control
+ *   character
  */
 export func author(b as Book, name as string) as Book {
     if (strings.trim($name) == "") {
         fail("input", "an author needs a name");
     }
+    checkText($name, "author");
     $b.authors[] = $name;
     return $b;
 }
@@ -1336,8 +1341,15 @@ func forWriting(b as Book) {
         def legacy as Html5 init html5Page($c.content);
         if ($legacy.changed) {
             $out.chapters[$i].content = $legacy.content;
+            $out.chapters[$i].wellFormed = $c.wellFormed or acceptedXml($legacy.content);
             $out.notes[] = "chapter " + shown($c.href) + " is XHTML 1.1; written as HTML5" +
                 $legacy.dropped;
+        }
+        def declared as string init otherCharset($legacy.content);
+        if ($declared != "") {
+            $out.chapters[$i].content = declaringUtf8($legacy.content);
+            $out.notes[] = "chapter " + shown($c.href) + " declares " + $declared +
+                "; written as UTF-8, and declared so";
         }
         def low as string init strings.lower($c.href);
         if ($low == NAV_HREF or $low == NCX_HREF or $low == OPF_HREF) {
@@ -1394,22 +1406,96 @@ func wellFormedXml(text as string) {
     return true;
 }
 
+# Whether the `xml` parser accepts a document; one past its caps it does not.
+func acceptedXml(text as string) {
+    try {
+        return wellFormedXml($text);
+    } catch (e) {
+        if ($e.kind != "limit") {
+            throw $e;
+        }
+    }
+    return false;
+}
+
+# The encoding an XML declaration names (group 2 or 3), and the one an HTML
+# `<meta>` does.
+def const XML_CHARSET as string init '^(\x{FEFF}?\s*<\?xml[^>]*?\sencoding\s*=\s*)' +
+    '(?:"([^"]*)"|' + "'([^']*)')";
+def const META_CHARSET as string init '(?i)(<meta\s[^>]*charset\s*=\s*["' + "']?)([A-Za-z0-9._-]+)";
+def const BODY_TAG as string init '(?i)<body[\s/>]';
+
+# The part of a document before its `<body>`, where a charset is declared.
+func headOf(content as string) {
+    def m as regex.Match init regex.find(BODY_TAG, $content);
+    if ($m.start < 0) {
+        return $content;
+    }
+    return $content[..$m.start];
+}
+
+# The charset a document declares when that is not UTF-8, "" otherwise.
+# `build` writes every chapter as UTF-8, whatever `read` decoded it from.
+func otherCharset(content as string) {
+    def m as regex.Match init regex.find(XML_CHARSET, $content);
+    if ($m.start >= 0 and strings.lower($m.groups[1] + $m.groups[2]) != "utf-8") {
+        return shown($m.groups[1] + $m.groups[2]);
+    }
+    for (def c in regex.findAll(META_CHARSET, headOf($content))) {
+        if (strings.lower($c.groups[1]) != "utf-8") {
+            return shown($c.groups[1]);
+        }
+    }
+    return "";
+}
+
+# The document with every such declaration naming UTF-8.
+func declaringUtf8(content as string) {
+    def page as string init regex.replace(XML_CHARSET, $content, '${1}"utf-8"');
+    def head as string init headOf($page);
+    return regex.replace(META_CHARSET, $head, '${1}utf-8') + $page[len($head)..];
+}
+
 # An XHTML 1.1 (or other pre-HTML5) page made an HTML5 one: the HTML5
-# doctype, and without what HTML5 forbids that EPUB 2 books carry: the
+# doctype, the entities its DTD declared (`&nbsp;`) as the characters they
+# stand for, and without what HTML5 forbids that EPUB 2 books carry: the
 # `<meta http-equiv>` of Content-Type, Content-Style-Type and
 # Content-Script-Type, and a table's `summary`. The text and the rest of the
-# markup stay as they are.
+# markup stay as they are, and so does a document of another type (SVG).
 def struct Html5 {
     changed as bool,
     content as string,
     dropped as string
 };
 
-def const DOCTYPE as string init '(?is)<!DOCTYPE\s[^>\[]*(?:\[[^\]]*\])?\s*>';
+def const DOCTYPE as string init '(?is)<!DOCTYPE\s+html\b[^>\[]*(?:\[[^\]]*\])?\s*>';
 def const HTTP_EQUIV as string init '(?is)<meta\s[^>]*http-equiv\s*=\s*["' + "']?" +
-    '(?:content-type|content-style-type|content-script-type)[^>]*>';
+    '(?:content-type|content-style-type|content-script-type)[^>]*>(?:\s*</meta>)?';
 def const SUMMARY_ATTR as string init '(?is)(<table\b[^>]*?)\s+summary\s*=\s*(?:"[^"]*"|' +
     "'[^']*')";
+
+# A named reference in group 1, or a CDATA section or comment to leave alone.
+def const NAMED_REFERENCE as string init '(?s)<!\[CDATA\[.*?\]\]>|<!--.*?-->|' +
+    '&([A-Za-z][A-Za-z0-9]{0,31});';
+
+# The named entities of HTML as characters, for a page that no longer has the
+# DTD declaring them. The XML five and unknown names stay as written.
+func withoutNamedEntities(page as string) {
+    def pieces as list of string init regex.split(NAMED_REFERENCE, $page);
+    def found as list of regex.Match init regex.findAll(NAMED_REFERENCE, $page);
+    def out as list of string;
+    for (def i in 0..len($found)) {
+        $out[] = $pieces[$i];
+        def name as string init $found[$i].groups[0];
+        if ($name == "" or not maps.has(NAMED, $name) and not lists.contains(LATIN1, $name)) {
+            $out[] = $found[$i].text;
+        } else {
+            $out[] = entityFor($name);
+        }
+    }
+    $out[] = $pieces[len($pieces) - 1];
+    return strings.join($out, "");
+}
 
 func html5Page(content as string) {
     def out as Html5 init Html5{changed: false, content: $content, dropped: ""};
@@ -1421,7 +1507,7 @@ func html5Page(content as string) {
     def metas as int init len(regex.findAll(HTTP_EQUIV, $page));
     def summaries as int init len(regex.findAll(SUMMARY_ATTR, $page));
     $page = regex.replace(HTTP_EQUIV, $page, "");
-    $page = regex.replace(SUMMARY_ATTR, $page, '${1}');
+    $page = withoutNamedEntities(regex.replace(SUMMARY_ATTR, $page, '${1}'));
     def dropped as list of string;
     if ($metas > 0) {
         $dropped[] = convert.toString($metas) + " <meta http-equiv>";
@@ -1468,7 +1554,9 @@ func withoutEmptyHeadings(entries as list of TocEntry) {
  * `build` writes; its own navigation document kept as a file (chapters link
  * into it) becomes a chapter out of the reading order; a picture in the
  * spine is shown by a generated page; an XHTML 1.1 chapter is written as
- * HTML5, without the `<meta http-equiv>` and table `summary` HTML5 forbids.
+ * HTML5, without the `<meta http-equiv>` and table `summary` HTML5 forbids
+ * and with entities such as `&nbsp;` as characters; a chapter that declares
+ * another charset declares UTF-8, which is what `build` writes.
  * And here only: a table of contents heading with nothing under it is left
  * out (`build` refuses one, which keeps a builder's mistake visible). Each
  * conversion appends a line to `notes`. For a book the builders made,
@@ -1512,6 +1600,35 @@ func checkChoice(field as string, value as string, allowed as list of string) {
     }
 }
 
+# Every text `build` puts into the package or the navigation document. The
+# chapters are documents of their own, written as they are.
+func checkTexts(b as Book) {
+    for (def f in [
+        ["title", $b.title],
+        ["language", $b.lang],
+        ["identifier", $b.identifier],
+        ["description", $b.description],
+        ["publisher", $b.publisher]
+    ]) {
+        checkText($f[1], $f[0]);
+    }
+    for (def name in $b.authors) {
+        checkText($name, "author");
+    }
+    for (def e in $b.toc) {
+        checkText($e.title + $e.href, "table of contents entry");
+    }
+    for (def l in $b.landmarks) {
+        checkText($l.type + $l.title + $l.href, "landmark");
+    }
+    for (def p in $b.pages) {
+        checkText($p.label + $p.href, "page");
+    }
+    for (def m in $b.mediaMeta) {
+        checkText($m.property + $m.refines + $m.value, "media metadata");
+    }
+}
+
 # Everything `build` refuses before it writes a byte.
 func checkBook(b as Book) {
     if (strings.trim($b.title) == "") {
@@ -1542,6 +1659,7 @@ func checkBook(b as Book) {
     if ($b.direction != "" and $b.direction != "ltr" and $b.direction != "rtl") {
         fail("input", "direction " + shown($b.direction) + ' is not "", "ltr" or "rtl"');
     }
+    checkTexts($b);
     def hrefs as map of string to bool init {NAV_HREF: true, OPF_HREF: true};
     if ($b.ncx) {
         $hrefs[NCX_HREF] = true;
@@ -1609,7 +1727,8 @@ func checkBook(b as Book) {
  * @param b {Book} the book
  * @return {bytes} the EPUB file
  * @throws {EpubError} reason "input" for a book without chapters, a used
- *   href or id, a `date` that is not a W3C date, a bad `direction`, or a
+ *   href or id, a text with a control character, a `date` that is not a
+ *   W3C date, a bad `direction`, or a
  *   cover that is neither one of its images nor a chapter; "toc" for a table
  *   of contents that does not nest or points outside the chapters
  * @throws {Error} kind "limit" for a table of contents nested deeper than

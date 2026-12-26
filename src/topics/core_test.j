@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - white-box tests for the core topic, and the helpers the other
 # overlays use. Spliced into epub_test.j via include - run with:
@@ -14,7 +14,7 @@ func textOf(data as bytes) {
 # any other error, or "" when it reads.
 func readReason(data as bytes) {
     try {
-        readWith($data, readOptions());
+        read($data);
     } catch (e) {
         if ($e.kind == ERROR_KIND) {
             return $e.reason;
@@ -145,7 +145,12 @@ func testHrefsTheWriterAccepts() {
         "tab\t.xhtml",
         "end.",
         "a b.xhtml",
-        "dir name/a.xhtml"
+        "dir name/a.xhtml",
+        "a|b.png",
+        "c1\u0085.png",
+        "\uE000.png",
+        "\uFFFE.png",
+        "\U0001FFFE.png"
     ]) {
         def got as string init "";
         try {

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - a chapter as plain text, and the HTML reading of content documents.
 #
@@ -119,8 +119,6 @@ def const LATIN1 as list of string init [
 # HTML 4's other entities that books use: typography, Latin Extended, Greek,
 # arrows and mathematical signs.
 def const NAMED as map of string to int init {
-    "quot": 34,
-    "apos": 39,
     "OElig": 338,
     "oelig": 339,
     "Scaron": 352,
@@ -274,8 +272,8 @@ def const BLOCKS as list of string init [
 ];
 
 # A line break inside a paragraph, kept apart from the whitespace that is
-# collapsed: a private-use character no text holds.
-def const BREAK as string init "\uE000";
+# collapsed: a noncharacter no XML document can hold.
+def const BREAK as string init "\uFFFF";
 
 # The text gathered so far: the finished paragraphs, the pieces of the open
 # one, whether that one is preformatted, how deep in `<pre>` the walk is, and
@@ -288,11 +286,15 @@ def struct TextState {
     skip as int
 };
 
-# The replacement for one character reference. The three that are markup to
+# The XML five: markup to the `html` parser, a quote inside an attribute
+# included.
+def const XML_FIVE as list of string init ["amp", "lt", "gt", "quot", "apos"];
+
+# The replacement for one character reference. The five that are markup to
 # the `html` parser stay references (it decodes them itself); an unknown name
 # is kept as written by escaping its `&`.
 func entityFor(name as string) {
-    if ($name == "amp" or $name == "lt" or $name == "gt") {
+    if (lists.contains(XML_FIVE, $name)) {
         return "&" + $name + ";";
     }
     if (strings.startsWith($name, "#")) {
@@ -310,6 +312,12 @@ func entityFor(name as string) {
         }
         if ($code == 62) {
             return "&gt;";
+        }
+        if ($code == 34) {
+            return "&quot;";
+        }
+        if ($code == 39) {
+            return "&apos;";
         }
         if ($code == 0 or ($code >= 0xD800 and $code <= 0xDFFF) or $code > 0x10FFFF) {
             return "\uFFFD";
@@ -456,6 +464,9 @@ func gatherTextAt(n as html.Node, acc as list of string, depth as int) {
         if ($c.kind == html.NodeKind.Text) {
             $acc[] = $c.text;
         } elseif ($c.kind == html.NodeKind.Element) {
+            if ($c.tag == "br") {
+                $acc[] = " ";
+            }
             if ($depth + 1 < RECURSION_DEPTH) {
                 $acc = gatherTextAt($c, $acc, $depth + 1);
             } else {
@@ -485,6 +496,9 @@ func gatherTextDeep(n as html.Node, acc as list of string) {
         if ($c.kind != html.NodeKind.Element) {
             continue;
         }
+        if ($c.tag == "br") {
+            $acc[] = " ";
+        }
         def k as int init len($c.children) - 1;
         while ($k >= 0) {
             $top = $top + 1;
@@ -500,8 +514,9 @@ func gatherTextDeep(n as html.Node, acc as list of string) {
 }
 
 # The text of an element on one line, whitespace collapsed: a heading, a link.
+# Inline elements join without a gap (`<b>C</b>hapter`), a `<br/>` is a space.
 func inlineText(n as html.Node) {
-    return collapse(strings.join(gatherText($n, []), " "));
+    return collapse(strings.join(gatherText($n, []), ""));
 }
 
 # End the open paragraph. Ordinary text has its whitespace collapsed and

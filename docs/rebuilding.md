@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Rebuilding a book that was read
 
 `build` also takes a `Book` from `read`: the chapters are written as they
@@ -26,8 +23,11 @@ without the notes:
 - **An XHTML 1.1 chapter** (an EPUB 2 book's) is written as HTML5: the
   HTML5 doctype instead of the XHTML 1.1 one, and without the `<meta
   http-equiv>` (Content-Type, Content-Style-Type, Content-Script-Type) and
-  the table `summary` HTML5 forbids. The text and the rest of the markup
+  the table `summary` HTML5 forbids. Entities its DTD declared (`&nbsp;`)
+  become the characters they stand for. The text and the rest of the markup
   stay as they are.
+- **A chapter that declares another charset** (in its XML declaration or a
+  `<meta>`) declares UTF-8 instead, which is what `build` writes.
 - **A navigation document in the spine** stays a chapter, with its content,
   but loses its `nav` property, since `build` writes its own. When it was
   named `nav.xhtml` (or `toc.ncx`, `content.opf`), it is written as
@@ -48,7 +48,8 @@ without the notes:
   PNG, GIF or JPEG header (else the book's `viewport`, else
   `width=1000, height=1414`).
 
-A read book whose file names have spaces is refused by `build`. `rename`
+A read book whose file names have spaces, or a character the writer refuses
+([writing](writing.md)), is refused by `build`. `rename`
 moves a chapter or file to a new name and rewrites what points at it: the
 links in every chapter, the table of contents, the landmarks, the pages and
 the cover (a chapter that changes directory has its own links rewritten

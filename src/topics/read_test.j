@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - white-box tests for reading: round trips, the Project Gutenberg
 # fixtures, hand-made books for every refusal, DRM, caps and font
@@ -594,12 +594,12 @@ func testTheNavigationDocumentIsReadAsHtml() {
     testing.assertEqual(
         $b.toc,
         [
-            TocEntry{title: "1. \u00A0The start", href: "ch.xhtml", level: 0},
+            TocEntry{title: "1.\u00A0The start", href: "ch.xhtml", level: 0},
             TocEntry{title: "Sub\u2014part", href: "ch.xhtml#a", level: 1},
             TocEntry{title: "Group", href: "", level: 0},
             TocEntry{title: "B", href: "ch.xhtml#b", level: 1}
         ]);
-    testing.assertEqual($b.chapters[0].title, "1. \u00A0The start");
+    testing.assertEqual($b.chapters[0].title, "1.\u00A0The start");
     # The navigation document is the table of contents, not a resource.
     testing.assertEqual(len($b.resources), 0);
     testing.assertFalse($b.ncx);
@@ -755,27 +755,27 @@ func testAZipSlipNameIsRefused() {
 
 func testCapsAreLimitErrors() {
     def data as bytes init build(sampleBook());
-    def o as ReadOptions init readOptions();
+    def o as ReadOptions init ReadOptions{};
     testing.assertEqual($o.maxBytes, DEFAULT_MAX_BYTES);
     testing.assertEqual($o.maxEntries, DEFAULT_MAX_ENTRIES);
     testing.assertEqual($o.maxEntryBytes, DEFAULT_MAX_ENTRY_BYTES);
     testing.assertEqual($o.maxTotalBytes, DEFAULT_MAX_TOTAL_BYTES);
     $o.maxBytes = 100;
-    testing.assertThrowsArgs("readWith", [$data, $o], "limit");
-    $o = readOptions();
+    testing.assertThrowsArgs("read", [$data, $o], "limit");
+    $o = ReadOptions{};
     $o.maxEntries = 3;
-    testing.assertThrowsArgs("readWith", [$data, $o], "limit");
-    $o = readOptions();
+    testing.assertThrowsArgs("read", [$data, $o], "limit");
+    $o = ReadOptions{};
     $o.maxEntryBytes = 100;
-    testing.assertThrowsArgs("readWith", [$data, $o], "limit");
-    $o = readOptions();
+    testing.assertThrowsArgs("read", [$data, $o], "limit");
+    $o = ReadOptions{};
     $o.maxTotalBytes = 1000;
-    testing.assertThrowsArgs("readWith", [$data, $o], "limit");
+    testing.assertThrowsArgs("read", [$data, $o], "limit");
     # Zero takes the default, a negative value lifts the cap.
     $o = ReadOptions{maxBytes: 0, maxEntries: 0, maxEntryBytes: 0, maxTotalBytes: 0};
-    testing.assertEqual(readWith($data, $o).title, "A Book");
+    testing.assertEqual(read($data, $o).title, "A Book");
     $o = ReadOptions{maxBytes: -1, maxEntries: -1, maxEntryBytes: -1, maxTotalBytes: -1};
-    testing.assertEqual(readWith($data, $o).title, "A Book");
+    testing.assertEqual(read($data, $o).title, "A Book");
 }
 
 # --- lookups ---------------------------------------------------------------
@@ -1114,4 +1114,47 @@ func testAChapterTooDeepForXmlIsReadAsHtml() {
     testing.assertEqual($b.chapters[0].title, "Deep");
     testing.assertEqual(text($b.chapters[0]), "x");
     testing.assertEqual(readReason(withChapter(bytesOf(deepPage(1001)))), "kind:limit");
+}
+
+# The names before 0.5.0 keep working until they are removed.
+func testTheDeprecatedReadersStillRead() {
+    def data as bytes init build(sampleBook());
+    testing.assertEqual(readOptions(), ReadOptions{}); # lint-disable: L301
+    testing.assertEqual(readWith($data, ReadOptions{}), read($data)); # lint-disable: L301
+}
+
+func testAMimetypeThatIsNotTextIsRefused() {
+    def bad as File init File{name: "mimetype", data: encoding.fromText("hex", "ff")};
+    testing.assertEqual(readReason(zipOf([$bad], false)), "container");
+}
+
+# `full-path` is a URL string, so a space in it is written `%20`.
+func testAPercentEncodedRootfileIsFound() {
+    for (def path in ["my%20book/package.opf", "my book/package.opf"]) {
+        def data as bytes init handMade([
+            File{name: "META-INF/container.xml", data: bytesOf(containerFor($path))},
+            File{name: "my book/package.opf", data: bytesOf(opfWith(META, ""))},
+            File{name: "my book/ch.xhtml", data: bytesOf(PAGE)}
+        ]);
+        testing.assertEqual(readReason($data), "");
+    }
+}
+
+# The table of contents of a navigation document with this one entry.
+func tocOfItem(item as string) {
+    return navRead(
+        '<html><body><nav epub:type="toc"><ol><li>' + $item + '</li></ol></nav></body></html>',
+        "nav.xhtml").toc;
+}
+
+func testALabelJoinsItsInlineElements() {
+    testing.assertEqual(
+        tocOfItem('<a href="c.xhtml"><span>C</span>hapter<br/>One</a>'),
+        [TocEntry{title: "Chapter One", href: "c.xhtml", level: 0}]);
+}
+
+func testAQuoteReferenceInAnAttributeDoesNotEndIt() {
+    testing.assertEqual(
+        tocOfItem('<a title="1&quot; > 2" href="c.xhtml">One</a>'),
+        [TocEntry{title: "One", href: "c.xhtml", level: 0}]);
 }

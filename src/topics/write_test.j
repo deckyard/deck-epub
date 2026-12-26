@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - white-box tests for writing: the builders, the documents and
 # `build`. The first tests are ported from Grimoire's EPUB renderer. Spliced
@@ -1019,4 +1019,102 @@ func testMediaOverlaysAreWrittenBack() {
     testing.assertEqual(read(build($b)), $b);
     $b.chapters[0].mediaOverlay = "res4";
     testing.assertEqual(buildReason($b), "input");
+}
+
+# A book `read` might return: one chapter of this source.
+func bookOf(content as string, mediaType as string) {
+    def b as Book init book("T", "en");
+    $b.chapters[] = Chapter{
+        id: "c1",
+        href: "a.xhtml",
+        title: "A",
+        mediaType: $mediaType,
+        properties: "",
+        content: $content,
+        linear: true,
+        wellFormed: false,
+        spineProperties: "",
+        mediaOverlay: ""
+    };
+    return $b;
+}
+
+def const OLD_DOCTYPE as string init '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" ' +
+    '"http://www.w3.org/TR/xhtml11/DTD/xhtml11.dtd">';
+
+func pageOf(head as string, body as string) {
+    return '<html xmlns="http://www.w3.org/1999/xhtml"><head>' + $head +
+        '<title>x</title></head><body>' + $body + '</body></html>';
+}
+
+# The entities the XHTML 1.1 DTD declares are undefined without it.
+func testAnXhtml11PageKeepsItsEntitiesAsCharacters() {
+    def body as string init '<p title="&quot;&nbsp;">a&nbsp;b &mdash; &amp; &lt;</p>' +
+        '<!-- &nbsp; --><pre><![CDATA[&nbsp;]]></pre>';
+    def c as Chapter init writable(bookOf(OLD_DOCTYPE + pageOf("", $body), XHTML_TYPE)).chapters[0];
+    testing.assertTrue($c.wellFormed);
+    testing.assertEqual(
+        $c.content,
+        '<!DOCTYPE html>' +
+            pageOf(
+            "",
+            '<p title="&quot;' + "\u00A0" + '">a' + "\u00A0b \u2014" + ' &amp; &lt;</p>' +
+                '<!-- &nbsp; --><pre><![CDATA[&nbsp;]]></pre>'));
+}
+
+func testADroppedMetaTakesItsEndTagWithIt() {
+    def head as string init '<meta http-equiv="Content-Type" content="text/html"></meta>';
+    def b as Book init bookOf(OLD_DOCTYPE + pageOf($head, "<p>a</p>"), XHTML_TYPE);
+    testing.assertEqual(
+        writable($b).chapters[0].content,
+        "<!DOCTYPE html>" + pageOf("", "<p>a</p>"));
+}
+
+func testAnSvgPageKeepsItsDoctype() {
+    def svg as string init '<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" ' +
+        '"http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">' +
+        '<svg xmlns="http://www.w3.org/2000/svg"/>';
+    def w as Book init writable(bookOf($svg, "image/svg+xml"));
+    testing.assertEqual($w.chapters[0].content, $svg);
+    testing.assertEqual($w.notes, []);
+}
+
+# `build` writes UTF-8, so a chapter read from another charset must not go on
+# declaring that one.
+func testAChapterDeclaresTheCharsetItIsWrittenIn() {
+    def body as string init '<p>ü &lt;meta charset="x"&gt;</p>';
+    def was as string init '<?xml version="1.0" encoding="iso-8859-1"?>' +
+        pageOf('<title>übergröße</title><meta charset="ISO-8859-1"/>', $body);
+    def want as string init '<?xml version="1.0" encoding="utf-8"?>' +
+        pageOf('<title>übergröße</title><meta charset="utf-8"/>', $body);
+    def w as Book init writable(bookOf($was, XHTML_TYPE));
+    testing.assertEqual($w.chapters[0].content, $want);
+    testing.assertEqual(len($w.notes), 1);
+    testing.assertEqual(writable(bookOf($want, XHTML_TYPE)).notes, []);
+    def quoted as string init "<?xml version='1.0' encoding='UTF-16'?>" + pageOf("", "<p>a</p>");
+    testing.assertEqual(
+        writable(bookOf($quoted, XHTML_TYPE)).chapters[0].content,
+        "<?xml version='1.0' encoding=" + '"utf-8"?>' + pageOf("", "<p>a</p>"));
+}
+
+func testATextXmlCannotCarryIsRefused() {
+    def b as Book init book("T", "en");
+    testing.assertThrowsArgs("book", ["a\u0001b", "en"], "epub");
+    testing.assertThrowsArgs("author", [$b, "a\u000Bb"], "epub");
+    testing.assertThrowsArgs("chapter", [$b, "a.xhtml", "\uFFFF", "<p>a</p>"], "epub");
+    testing.assertThrowsArgs("tocEntry", [$b, "a\u0000", "a.xhtml", 0], "epub");
+    $b = chapter($b, "a.xhtml", "A\tB", "<p>a</p>");
+    testing.assertEqual(buildReason($b), "");
+    def bad as Book init $b;
+    $bad.identifier = "x\u0002";
+    testing.assertEqual(buildReason($bad), "input");
+    $bad = $b;
+    $bad.landmarks[] = Landmark{type: "toc", title: "\u0002", href: "a.xhtml"};
+    testing.assertEqual(buildReason($bad), "input");
+    $bad = $b;
+    $bad.pages[] = PageTarget{label: "\u0002", href: "a.xhtml"};
+    testing.assertEqual(buildReason($bad), "input");
+    $bad = $b;
+    $bad.mediaMeta[] = Meta{property: "media:narrator", refines: "", value: "\u0002"};
+    testing.assertEqual(buildReason($bad), "input");
 }

@@ -1,6 +1,3 @@
-<!-- SPDX-License-Identifier: LGPL-3.0-only -->
-<!-- SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev> -->
-
 # Reading a book
 
 `read` takes the bytes of an EPUB™ 2 or 3 file and returns a `Book`:
@@ -171,14 +168,11 @@ plain `Error` of kind `"limit"`:
 | `maxEntryBytes` | 64 MiB | one file, unpacked |
 | `maxTotalBytes` | 256 MiB | all files together, unpacked (a zip bomb) |
 
-`read` uses the defaults; `readWith` takes a `ReadOptions` from
-`readOptions()`. A field at `0` takes the default and a negative one lifts
-the cap:
+`read` takes a `ReadOptions` as its second argument. A field at `0` takes
+the default and a negative one lifts the cap:
 
 ```jennifer
-def o as epub.ReadOptions init epub.readOptions();
-$o.maxBytes = 8 * 1024 * 1024;
-def b as epub.Book init epub.readWith($data, $o);
+def b as epub.Book init epub.read($data, epub.ReadOptions{maxBytes: 8 * 1024 * 1024});
 ```
 
 The archive is unpacked with the `archive` library, which also refuses a

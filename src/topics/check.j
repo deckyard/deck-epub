@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - `check`: the links inside a book that lead nowhere; `rename`, which
 # moves a file and the links to it. `build` only
@@ -40,6 +40,19 @@ def struct Targets {
     ids as map of string to map of string to bool
 };
 
+# A fragment percent-decoded (`%C3%BCber` names the id `über`), or as written
+# when it does not decode.
+func decodedFragment(fragment as string) {
+    try {
+        return unescapeHref($fragment, "toc");
+    } catch (e) {
+        if ($e.kind != ERROR_KIND) {
+            throw $e;
+        }
+    }
+    return $fragment;
+}
+
 # The warning for one link written in `from`, "" when it resolves: its file
 # must be in the book (`build`'s navigation document counts), and a fragment
 # into a chapter must name an id in it.
@@ -59,7 +72,8 @@ func linkWarning(from as string, link as string, t as Targets) {
             ", which is not in the book";
     }
     if (len($parts[1]) > 1 and maps.has($t.ids, $parts[0]) and
-        not maps.has($t.ids[$parts[0]], $parts[1][1..])) {
+        not maps.has($t.ids[$parts[0]], $parts[1][1..]) and
+        not maps.has($t.ids[$parts[0]], decodedFragment($parts[1][1..]))) {
         return $from + ": link " + shown($link) + " points at " + shown($parts[1]) +
             ", which is no id in " + shown($parts[0]);
     }

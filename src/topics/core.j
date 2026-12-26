@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - the shared core: the book model, the error, the constants, and the
 # path and media type helpers the writer and the reader both use.
@@ -296,8 +296,8 @@ export def struct ImageSource {
 };
 
 /**
- * The caps `readWith` applies. A field at `0` takes its default, a negative
- * one disables the cap; start from `readOptions()`.
+ * The caps `read` applies. Each field defaults to its `DEFAULT_` constant; `0`
+ * is the default too, and a negative value disables the cap.
  *
  * @field maxBytes {int} the largest EPUB accepted, in bytes
  * @field maxEntries {int} the most archive entries
@@ -305,10 +305,10 @@ export def struct ImageSource {
  * @field maxTotalBytes {int} the most unpacked bytes, all entries together
  */
 export def struct ReadOptions {
-    maxBytes as int,
-    maxEntries as int,
-    maxEntryBytes as int,
-    maxTotalBytes as int
+    maxBytes as int init DEFAULT_MAX_BYTES,
+    maxEntries as int init DEFAULT_MAX_ENTRIES,
+    maxEntryBytes as int init DEFAULT_MAX_ENTRY_BYTES,
+    maxTotalBytes as int init DEFAULT_MAX_TOTAL_BYTES
 };
 
 # Throw the deck's error. The reason is the class a caller can act on; the
@@ -334,6 +334,16 @@ func shown(s as string) {
         $out = $out[..120] + "...";
     }
     return '"' + $out + '"';
+}
+
+# A character XML 1.0 has no place for, not even as a reference: a control
+# character but tab and the line ends, U+FFFE and U+FFFF.
+def const NOT_XML as string init '[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]';
+
+func checkText(s as string, what as string) {
+    if (regex.matches(NOT_XML, $s)) {
+        fail("input", $what + " " + shown($s) + " holds a character XML cannot carry");
+    }
 }
 
 # --- paths inside the archive -------------------------------------------
@@ -394,13 +404,19 @@ func splitFragment(href as string) {
 # decoded in the Book (`a b.xhtml`, `kapitel/übung.xhtml`) and percent-encoded
 # where it is written as a URL. Refused: an empty name, `.` and `..` (nothing
 # climbs out of the package directory), a leading `/`, and what OCF forbids
-# in a file name (EPUBCheck PKG-009): control characters, DEL, `"*:<>?\`, and
-# a name ending in a dot. `#` is refused too, since it starts the fragment of
+# in a file name (EPUBCheck PKG-009): `"*:<>?\|`, control characters (C0, DEL,
+# C1), private use characters, noncharacters and specials, and a name ending
+# in a dot. `#` is refused too, since it starts the fragment of
 # a table of contents href, and a space, which EPUBCheck warns about in a
 # file name (PKG-010) whatever the encoding: a built book is 0/0. With `:`
 # refused, no href has a scheme. `read` keeps a book's names as they are;
 # `rename` gives one with spaces names `build` takes.
-def const HREF_CHARS as string init '^[^ "*:<>?#\\\x00-\x1F\x7F]+$';
+def const HREF_CHARS as string init '^[^ "*:<>?#\\|\x00-\x1F\x7F-\x9F' +
+    '\x{E000}-\x{F8FF}\x{FDD0}-\x{FDEF}\x{FFF0}-\x{FFFF}\x{F0000}-\x{10FFFF}' +
+    '\x{1FFFE}\x{1FFFF}\x{2FFFE}\x{2FFFF}\x{3FFFE}\x{3FFFF}\x{4FFFE}\x{4FFFF}' +
+    '\x{5FFFE}\x{5FFFF}\x{6FFFE}\x{6FFFF}\x{7FFFE}\x{7FFFF}\x{8FFFE}\x{8FFFF}' +
+    '\x{9FFFE}\x{9FFFF}\x{AFFFE}\x{AFFFF}\x{BFFFE}\x{BFFFF}\x{CFFFE}\x{CFFFF}' +
+    '\x{DFFFE}\x{DFFFF}\x{EFFFE}\x{EFFFF}]+$';
 
 func checkHref(href as string, what as string) {
     def ok as bool init $href != "" and regex.matches(HREF_CHARS, $href);
@@ -415,8 +431,8 @@ func checkHref(href as string, what as string) {
         fail(
             "input",
             $what + " href " + shown($href) +
-                " is not a relative path of names without spaces, control characters, " +
-                'a backslash, "*:<>?# or a trailing dot; rename it (epub.rename)');
+                " is not a relative path of names without spaces, control or private use " +
+                'characters, a backslash, "*:<>?#| or a trailing dot; rename it (epub.rename)');
     }
 }
 

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 # epub - white-box tests for `check`. Spliced into epub_test.j via include.
 
@@ -72,4 +72,16 @@ func testAChapterWithoutTheBooksDirectionIsWarnedAbout() {
     def w as list of string init check($b);
     testing.assertEqual(len($w), 1);
     testing.assertContains($w[0], "early.xhtml: the page is not marked dir=");
+}
+
+func testAPercentEncodedFragmentNamesItsId() {
+    def b as Book init book("T", "en");
+    $b = chapter($b, "a.xhtml", "A", '<p id="über">a</p><a href="#%C3%BCber">b</a>');
+    testing.assertEqual(check($b), []);
+    $b = chapter(
+        $b,
+        "b.xhtml",
+        "B",
+        '<a href="a.xhtml#%C3%BCben">b</a><a href="a.xhtml#%ZZ">c</a>');
+    testing.assertEqual(len(check($b)), 2);
 }

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: LGPL-3.0-only
 # SPDX-FileCopyrightText: Copyright (C) 2026 mplx <mplx@jennifer-lang.dev>
-# pragma-jennifer-version: >=0.29.0
+# pragma-jennifer-version: >=0.31.0
 
 /**
  * epub - read and write EPUB books, in pure Jennifer.
@@ -15,8 +15,7 @@
  *          {@link markdownChapter} / {@link image} / {@link file} /
  *          {@link stylesheet} / {@link tocEntry} / {@link build}
  *   batch  {@link chapters} / {@link images} / {@link tocEntries}
- *   read   {@link read} / {@link readWith} / {@link readOptions} /
- *          {@link resource} / {@link resolve} / {@link text}
+ *   read   {@link read} / {@link resource} / {@link resolve} / {@link text}
  *   links  {@link check} / {@link rename}
  *   rebuild {@link writable}
  *
