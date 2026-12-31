@@ -957,6 +957,28 @@ func testWritableDropsEmptyTocHeadings() {
     testing.assertEqual(buildReason($w), "");
 }
 
+# A heading is dropped once every entry under it is; one with an entry left
+# stays. The cost is that of the list, not its square.
+func testManyEmptyHeadingsAreDroppedInOnePass() {
+    def cost as list of int;
+    for (def n in [1000, 4000]) {
+        def toc as list of TocEntry init [
+            TocEntry{title: "Part", href: "", level: 0},
+            TocEntry{title: "Empty", href: "", level: 1},
+            TocEntry{title: "One", href: "intro.xhtml", level: 1}
+        ];
+        for (def i in 0..$n) {
+            $toc[] = TocEntry{title: "Empty", href: "", level: $i % 3};
+        }
+        def start as time.Time init time.now();
+        def left as TocDropped init withoutEmptyHeadings($toc);
+        $cost[] = time.milliseconds(time.sub(time.now(), $start));
+        testing.assertEqual($left.entries, [$toc[0], $toc[2]]);
+        testing.assertEqual(len($left.notes), $n + 1);
+    }
+    testing.assertTrue($cost[1] < 8 * ($cost[0] + 20));
+}
+
 # The cover may be a chapter: an SVG page carries `cover-image`, and both an
 # SVG and an XHTML page are named by `<meta name="cover">` and the cover
 # landmark; it reads back as the cover. A cover need not be an image file.

@@ -1531,19 +1531,23 @@ def struct TocDropped {
 };
 
 func withoutEmptyHeadings(entries as list of TocEntry) {
-    def out as TocDropped init TocDropped{entries: $entries, notes: []};
-    def i as int init len($out.entries) - 1;
+    # Backwards, so that a heading is looked at once the ones under it have
+    # been dropped; `below` is the level of the entry kept after it, or -1.
+    def notes as list of string;
+    def kept as list of TocEntry;
+    def below as int init -1;
+    def i as int init len($entries) - 1;
     while ($i >= 0) {
-        def e as TocEntry init $out.entries[$i];
-        if ($e.href == "" and
-            ($i + 1 >= len($out.entries) or $out.entries[$i + 1].level <= $e.level)) {
-            $out.entries = lists.concat($out.entries[..$i], $out.entries[$i + 1..]);
-            $out.notes[] = "table of contents heading " + shown($e.title) +
+        if ($entries[$i].href == "" and $below <= $entries[$i].level) {
+            $notes[] = "table of contents heading " + shown($entries[$i].title) +
                 " has nothing under it; left out";
+        } else {
+            $kept[] = $entries[$i];
+            $below = $entries[$i].level;
         }
         $i = $i - 1;
     }
-    return $out;
+    return TocDropped{entries: lists.reverse($kept), notes: $notes};
 }
 
 /**
