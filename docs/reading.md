@@ -86,7 +86,8 @@ read strictly: there must be a `mimetype` entry saying
 the OCF namespace and name a package document; the package document must be
 well-formed, in the OPF namespace, with a title, a language, the unique
 identifier it names, a manifest, and a non-empty spine of items from the
-manifest whose files are in the archive. Anything else is an `EpubError`
+manifest whose files are in the archive. Each file is one manifest item, and
+each item is in the spine once. Anything else is an `EpubError`
 naming what is wrong.
 
 ## Tolerances, and `notes`
@@ -117,7 +118,7 @@ this deck builds):
   several names match, the book is refused.
 - **A spine item that is no XHTML or SVG document** (and no picture) with a
   manifest `fallback` is read as the first document down its fallback
-  chain. A chain that loops or ends without one is refused (reason
+  chain, unless the spine shows that document too. A chain that loops or ends without one is refused (reason
   `"package"`). A picture in the spine stays a picture, fallback or not: the
   fallback of a comic page is usually one generic page for all of them.
 
@@ -169,7 +170,8 @@ plain `Error` of kind `"limit"`:
 | `maxTotalBytes` | 256 MiB | all files together, unpacked (a zip bomb) |
 
 `read` takes a `ReadOptions` as its second argument. A field at `0` takes
-the default and a negative one lifts the cap:
+the default, `math.MAX_INT` lifts the cap, and a negative one is an
+`EpubError` with reason `"input"`:
 
 ```jennifer
 def b as epub.Book init epub.read($data, epub.ReadOptions{maxBytes: 8 * 1024 * 1024});

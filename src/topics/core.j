@@ -297,7 +297,8 @@ export def struct ImageSource {
 
 /**
  * The caps `read` applies. Each field defaults to its `DEFAULT_` constant; `0`
- * is the default too, and a negative value disables the cap.
+ * is the default too, a negative value is refused by `read` (reason
+ * "input"), and `math.MAX_INT` is no cap.
  *
  * @field maxBytes {int} the largest EPUB accepted, in bytes
  * @field maxEntries {int} the most archive entries

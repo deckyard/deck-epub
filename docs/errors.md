@@ -7,12 +7,12 @@ Every error the deck throws itself is an `epub.EpubError`: kind `"epub"`, a
 |---|---|
 | `"archive"` | the bytes are not a zip, or it holds an unsafe name (`../x`) or a name twice |
 | `"container"` | the `mimetype` entry is missing or holds other content, or `META-INF/container.xml` (or `encryption.xml`) is missing or malformed |
-| `"package"` | the package document is malformed or lacks a title, language, unique identifier, manifest or spine, has a spine item whose file is missing, or has an href matching several archive names when case is ignored |
+| `"package"` | the package document is malformed or lacks a title, language, unique identifier, manifest or spine, has a spine item whose file is missing, names one file in two manifest items or one item twice in the spine, or has an href matching several archive names when case is ignored |
 | `"drm"` | the book is DRM-protected (Adobe™ ADEPT, Readium™ LCP, Apple™ FairPlay™, or any encryption other than font obfuscation) |
 | `"content"` | a chapter is neither UTF-8, UTF-16 nor in an ISO-8859 or Windows charset it declares, or a body given to `chapter` is not well-formed XHTML |
 | `"toc"` | a `toc.ncx` is malformed, or a table of contents given to `build` does not nest or points outside the chapters |
 | `"missing"` | `resource` finds no file with that href |
-| `"input"` | a builder or `build` is given something it cannot write (a blank title, a used href, a book without chapters) |
+| `"input"` | a builder or `build` is given something it cannot write (a blank title, a used href, a book without chapters), or `read` a negative cap |
 
 A reached cap is a plain `Error` of kind `"limit"`, as everywhere in
 Jennifer. Test `kind` before reading `reason`:

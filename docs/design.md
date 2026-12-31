@@ -116,8 +116,15 @@ Books are untrusted input.
 
 - **Caps**, all adjustable through `ReadOptions`: the EPUB file (128 MiB), the
   number of archive entries (10,000), one unpacked entry (64 MiB), and all
-  unpacked bytes together (256 MiB, against zip bombs). A table of contents
-  deeper than 100 levels is refused by the writer.
+  unpacked bytes together (256 MiB, against zip bombs). A negative cap is
+  refused, so that a sign error in a caller's arithmetic does not lift it.
+  A table of contents deeper than 100 levels is refused by the writer.
+- **One entry, one use.** The caps count an archive entry once, so nothing in
+  a book may store it several times: two manifest items for one file, and an
+  item twice in the spine, are refused (the specification forbids both).
+- **Trees are walked, not copied.** A node of an `html` tree held in a
+  variable copies its subtree; the walks only borrow nodes, so a deep page
+  costs its size, not its size times its depth.
 - **Paths.** `archive` refuses absolute names, `..` segments and special
   files; the deck refuses a duplicate entry, a container or manifest path
   that climbs out of the book, and hrefs the writer would not accept.
@@ -170,8 +177,7 @@ EPUB 3 multiple renditions, and any reading system's rendering.
 - **Text.** `text` is a plain-text reading for search, not a renderer:
   CSS, `display`, and generated content are ignored. Very large MathML
   chapters take seconds.
-- **Charsets.** UTF-16 is decoded in Jennifer, since `convert` decodes
-  UTF-8 only; legacy charsets are only those the `encoding` library knows.
+- **Charsets.** Legacy charsets are only those the `encoding` library knows.
 - **Case folding** is lower-casing, exact for ASCII names, close for
   others.
 - **`jennifer-tiny`.** The suite passes on the tiny build, which the deck
@@ -181,8 +187,8 @@ EPUB 3 multiple renditions, and any reading system's rendering.
   written at most 11 levels deep, so its `nav.xhtml` reads back), and less
   memory for copies, so a
   book of about 2,000 chapters stops with "limit" in the `html` parse of its
-  navigation document. Walks over trees recurse only a few levels and go on
-  with an explicit stack, as the tiny build allows 120 nested calls.
+  navigation document. Walks over trees recurse once per level, which those
+  parser caps keep within the tiny build's call depth.
 
 ## Dependencies on the interpreter
 

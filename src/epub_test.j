@@ -14,6 +14,8 @@
 use testing;
 use meta;
 use fs;
+use math;
+use time;
 
 include "topics/core_test.j";
 include "topics/zip_test.j";

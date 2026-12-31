@@ -377,71 +377,29 @@ func cdataAsText(source as string) {
     return strings.join($out, "");
 }
 
-# How deep the walks over an `html` tree recurse before they go on with an
-# explicit stack. Recursion borrows each subtree; the stack has to copy the
-# nodes it holds, so it is kept for what lies deeper than a page usually
-# nests. The tiny build allows 120 nested calls, blocks and expressions,
-# a few per level, so the recursion stays well under it.
-def const RECURSION_DEPTH as int init 8;
+# The walks over an `html` tree recurse once per level, which the parser's own
+# nesting cap bounds. A `for`-each binding and a parameter that is only read
+# borrow the subtree; a node held in a list or a `def` would copy it, once per
+# level.
 
-# Every element with this tag under a node, in document order.
-func findTags(n as html.Node, tag as string, acc as list of html.Node) {
-    return findTagsAt($n, $tag, $acc, 0);
-}
-
-func findTagsAt(n as html.Node, tag as string, acc as list of html.Node, depth as int) {
+# The first element with this tag under a node, in document order, as a list
+# of one node, or of none. With a `type`, only one whose `epub:type` has it
+# counts. One node, not every match: matches nest, and each is a copy.
+func firstTag(n as html.Node, tag as string, type as string) {
     for (def c in $n.children) {
         if ($c.kind != html.NodeKind.Element) {
             continue;
         }
-        if ($c.tag == $tag) {
-            $acc[] = $c;
+        if ($c.tag == $tag and
+            ($type == "" or hasProperty(attrValue($c, "epub:type"), $type))) {
+            return [$c];
         }
-        if ($depth + 1 < RECURSION_DEPTH) {
-            $acc = findTagsAt($c, $tag, $acc, $depth + 1);
-        } else {
-            $acc = findTagsDeep($c, $tag, $acc);
-        }
-    }
-    return $acc;
-}
-
-# `findTags` past RECURSION_DEPTH: the same walk with an explicit stack.
-func findTagsDeep(n as html.Node, tag as string, acc as list of html.Node) {
-    def stack as list of html.Node;
-    def top as int init -1;
-    def k as int init len($n.children) - 1;
-    while ($k >= 0) {
-        if ($n.children[$k].kind == html.NodeKind.Element) {
-            $top = $top + 1;
-            if ($top < len($stack)) {
-                $stack[$top] = $n.children[$k];
-            } else {
-                $stack[] = $n.children[$k];
-            }
-        }
-        $k = $k - 1;
-    }
-    while ($top >= 0) {
-        def c as html.Node init $stack[$top];
-        $top = $top - 1;
-        if ($c.tag == $tag) {
-            $acc[] = $c;
-        }
-        $k = len($c.children) - 1;
-        while ($k >= 0) {
-            if ($c.children[$k].kind == html.NodeKind.Element) {
-                $top = $top + 1;
-                if ($top < len($stack)) {
-                    $stack[$top] = $c.children[$k];
-                } else {
-                    $stack[] = $c.children[$k];
-                }
-            }
-            $k = $k - 1;
+        def found as list of html.Node init firstTag($c, $tag, $type);
+        if (len($found) > 0) {
+            return $found;
         }
     }
-    return $acc;
+    return [];
 }
 
 # An attribute of an element, "" when it has none: `html.attrOf` without the
@@ -456,10 +414,6 @@ func attrValue(n as html.Node, name as string) {
 }
 
 func gatherText(n as html.Node, acc as list of string) {
-    return gatherTextAt($n, $acc, 0);
-}
-
-func gatherTextAt(n as html.Node, acc as list of string, depth as int) {
     for (def c in $n.children) {
         if ($c.kind == html.NodeKind.Text) {
             $acc[] = $c.text;
@@ -467,11 +421,7 @@ func gatherTextAt(n as html.Node, acc as list of string, depth as int) {
             if ($c.tag == "br") {
                 $acc[] = " ";
             }
-            if ($depth + 1 < RECURSION_DEPTH) {
-                $acc = gatherTextAt($c, $acc, $depth + 1);
-            } else {
-                $acc = gatherTextDeep($c, $acc);
-            }
+            $acc = gatherText($c, $acc);
         }
     }
     return $acc;
@@ -479,38 +429,6 @@ func gatherTextAt(n as html.Node, acc as list of string, depth as int) {
 
 func collapse(s as string) {
     return strings.trim(regex.replace('[ \t\n\r\f]+', $s, " "));
-}
-
-func gatherTextDeep(n as html.Node, acc as list of string) {
-    def stack as list of html.Node init [$n];
-    def top as int init 0;
-    def first as bool init true;
-    while ($top >= 0) {
-        def c as html.Node init $stack[$top];
-        $top = $top - 1;
-        if ($c.kind == html.NodeKind.Text and not $first) {
-            $acc[] = $c.text;
-            continue;
-        }
-        $first = false;
-        if ($c.kind != html.NodeKind.Element) {
-            continue;
-        }
-        if ($c.tag == "br") {
-            $acc[] = " ";
-        }
-        def k as int init len($c.children) - 1;
-        while ($k >= 0) {
-            $top = $top + 1;
-            if ($top < len($stack)) {
-                $stack[$top] = $c.children[$k];
-            } else {
-                $stack[] = $c.children[$k];
-            }
-            $k = $k - 1;
-        }
-    }
-    return $acc;
 }
 
 # The text of an element on one line, whitespace collapsed: a heading, a link.
@@ -593,57 +511,15 @@ func onClose(st as TextState, tag as string) {
     return $st;
 }
 
-# The `html` tree as events: recursion to RECURSION_DEPTH, then `walkDeep`.
+# The `html` tree as events.
 func walk(n as html.Node, st as TextState) {
-    return walkAt($n, $st, 0);
-}
-
-func walkAt(n as html.Node, st as TextState, depth as int) {
     for (def c in $n.children) {
         if ($c.kind == html.NodeKind.Text) {
             $st = onText($st, $c.text);
         } elseif ($c.kind == html.NodeKind.Element) {
             $st = onOpen($st, $c.tag);
-            if ($depth + 1 < RECURSION_DEPTH) {
-                $st = walkAt($c, $st, $depth + 1);
-            } else {
-                $st = walkDeep($c, $st);
-            }
+            $st = walk($c, $st);
             $st = onClose($st, $c.tag);
-        }
-    }
-    return $st;
-}
-
-# `walk` past RECURSION_DEPTH, depth first with an explicit stack (the node
-# and the next child to visit, per level).
-func walkDeep(n as html.Node, st as TextState) {
-    def nodes as list of html.Node init [$n];
-    def next as list of int init [0];
-    def top as int init 0;
-    while ($top >= 0) {
-        def i as int init $next[$top];
-        if ($i >= len($nodes[$top].children)) {
-            if ($top > 0) {
-                $st = onClose($st, $nodes[$top].tag);
-            }
-            $top = $top - 1;
-            continue;
-        }
-        $next[$top] = $i + 1;
-        def c as html.Node init $nodes[$top].children[$i];
-        if ($c.kind == html.NodeKind.Text) {
-            $st = onText($st, $c.text);
-        } elseif ($c.kind == html.NodeKind.Element) {
-            $st = onOpen($st, $c.tag);
-            $top = $top + 1;
-            if ($top < len($nodes)) {
-                $nodes[$top] = $c;
-                $next[$top] = 0;
-            } else {
-                $nodes[] = $c;
-                $next[] = 0;
-            }
         }
     }
     return $st;
@@ -814,7 +690,7 @@ export func text(c as Chapter) as string {
 func htmlText(source as string) {
     def st as TextState init TextState{paras: [], line: [], verbatim: false, pre: 0, skip: 0};
     def doc as html.Node init parseHtml($source);
-    def bodies as list of html.Node init findTags($doc, "body", []);
+    def bodies as list of html.Node init firstTag($doc, "body", "");
     if (len($bodies) > 0) {
         $st = onOpen($st, "body");
         $st = walk($bodies[0], $st);

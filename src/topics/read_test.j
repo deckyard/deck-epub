@@ -388,6 +388,84 @@ func testUtf16DocumentsAreRead() {
     }
 }
 
+# UTF-16 is decoded by the library, not a character at a time: a container
+# padded to 2 million characters reads about as fast as the same in UTF-8.
+func testALargeUtf16ContainerIsRead() {
+    def pad as string init strings.replicate(" ", 2000000);
+    def cost as list of int;
+    for (def codec in ["utf-8", "utf-16"]) {
+        def data as bytes init handMade([
+            File{
+                name: "META-INF/container.xml",
+                data: encoding.encode($codec, containerFor("OPS/package.opf") + $pad)
+            },
+            File{name: "OPS/package.opf", data: bytesOf(opfWith(META, ""))},
+            File{name: "OPS/ch.xhtml", data: bytesOf(PAGE)}
+        ]);
+        def start as time.Time init time.now();
+        testing.assertEqual(read($data).title, "T");
+        $cost[] = time.milliseconds(time.sub(time.now(), $start));
+    }
+    testing.assertTrue($cost[1] < 10 * ($cost[0] + 20));
+}
+
+# Each file is one manifest item and each item once in the spine: a second
+# use would store the file's bytes again, outside the caps.
+func testAFileIsUsedOnce() {
+    def files as list of File init minimalFiles();
+    for (def href in ["ch.xhtml", "./x/../ch.xhtml", "CH.xhtml", "ch.xhtml#a"]) {
+        $files[1].data = bytesOf(opfWith(
+            META,
+            '<item id="again" href="' + $href + '" media-type="application/xhtml+xml"/>'));
+        testing.assertEqual(readReason(handMade($files)), "package");
+    }
+    $files[1].data = bytesOf(strings.replace(
+        opfWith(META, ""),
+        "</spine>",
+        '<itemref idref="c1" linear="no"/></spine>'));
+    testing.assertEqual(readReason(handMade($files)), "package");
+}
+
+# A spine item whose fallback is in the spine too, before it or after it, is
+# kept as it is, so the fallback is a chapter once.
+func testAFallbackInTheSpineIsNotReadTwice() {
+    def files as list of File init minimalFiles();
+    $files[] = File{name: "OPS/x.bin", data: bytesOf("DATA")};
+    for (def spine in [
+        '<itemref idref="x"/><itemref idref="c1"/>',
+        '<itemref idref="c1"/><itemref idref="x"/>'
+    ]) {
+        $files[1].data = bytesOf(strings.replace(
+            opfWith(META, '<item id="x" href="x.bin" media-type="application/x-y" fallback="c1"/>'),
+            '<itemref idref="c1"/>',
+            $spine));
+        def b as Book init read(handMade($files));
+        testing.assertEqual(len($b.chapters), 2);
+        testing.assertEqual(len($b.notes), 1);
+        def shows as int init 0;
+        for (def c in $b.chapters) {
+            if ($c.id == "c1") {
+                $shows = $shows + 1;
+            }
+        }
+        testing.assertEqual($shows, 1);
+    }
+}
+
+# A byte the declared code page leaves undefined (0x81 in windows-1252) is an
+# error of the book, not the `encoding` library's.
+func testAnUndefinedByteInALegacyCharsetIsRefused() {
+    def files as list of File init minimalFiles();
+    def page as string init strings.replace(
+        PAGE,
+        '<?xml version="1.0"?>',
+        '<?xml version="1.0" encoding="windows-1252"?>');
+    $files[2].data = binary.join(
+        binary.split(bytesOf($page), bytesOf("Hello")),
+        encoding.fromText("hex", "81"));
+    testing.assertEqual(readReason(handMade($files)), "content");
+}
+
 # A file whose name starts with two dots is inside the book; only a `..`
 # segment climbs out of it.
 func testANameStartingWithTwoDotsIsInsideTheBook() {
@@ -771,11 +849,31 @@ func testCapsAreLimitErrors() {
     $o = ReadOptions{};
     $o.maxTotalBytes = 1000;
     testing.assertThrowsArgs("read", [$data, $o], "limit");
-    # Zero takes the default, a negative value lifts the cap.
+    # Zero takes the default, the largest int lifts the cap.
     $o = ReadOptions{maxBytes: 0, maxEntries: 0, maxEntryBytes: 0, maxTotalBytes: 0};
     testing.assertEqual(read($data, $o).title, "A Book");
-    $o = ReadOptions{maxBytes: -1, maxEntries: -1, maxEntryBytes: -1, maxTotalBytes: -1};
+    $o = ReadOptions{
+        maxBytes: math.MAX_INT,
+        maxEntries: math.MAX_INT,
+        maxEntryBytes: math.MAX_INT,
+        maxTotalBytes: math.MAX_INT
+    };
     testing.assertEqual(read($data, $o).title, "A Book");
+    # A negative cap is a mistake in the caller's arithmetic, not "no cap".
+    for (def bad in [
+        ReadOptions{maxBytes: -1},
+        ReadOptions{maxEntries: -1},
+        ReadOptions{maxEntryBytes: -1},
+        ReadOptions{maxTotalBytes: -1}
+    ]) {
+        def reason as string init "";
+        try {
+            read($data, $bad);
+        } catch (e) {
+            $reason = $e.reason;
+        }
+        testing.assertEqual($reason, "input");
+    }
 }
 
 # --- lookups ---------------------------------------------------------------
@@ -1114,13 +1212,6 @@ func testAChapterTooDeepForXmlIsReadAsHtml() {
     testing.assertEqual($b.chapters[0].title, "Deep");
     testing.assertEqual(text($b.chapters[0]), "x");
     testing.assertEqual(readReason(withChapter(bytesOf(deepPage(1001)))), "kind:limit");
-}
-
-# The names before 0.5.0 keep working until they are removed.
-func testTheDeprecatedReadersStillRead() {
-    def data as bytes init build(sampleBook());
-    testing.assertEqual(readOptions(), ReadOptions{}); # lint-disable: L301
-    testing.assertEqual(readWith($data, ReadOptions{}), read($data)); # lint-disable: L301
 }
 
 func testAMimetypeThatIsNotTextIsRefused() {

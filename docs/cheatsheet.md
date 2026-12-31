@@ -52,15 +52,6 @@ kind `"limit"`.
 | `resource(b, href)` | `Resource` | a file of the book by href; reason `"missing"` when absent |
 | `resolve(base, href)` | `string` | a link written in the file `base`, as an href |
 
-## Deprecated
-
-Removed in 0.6.0:
-
-| Function | Use |
-|---|---|
-| `readWith(data, opts)` | `read(data, opts)` |
-| `readOptions()` | `ReadOptions{}` |
-
 ## Types
 
 ### `Book`
@@ -171,7 +162,7 @@ A picture for `images`.
 
 ### `ReadOptions`
 
-A field at `0` takes the default, a negative one lifts the cap.
+A field at `0` takes the default, `math.MAX_INT` lifts the cap, a negative one throws.
 
 | Field | Meaning |
 |---|---|

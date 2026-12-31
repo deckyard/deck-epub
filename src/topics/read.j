@@ -44,30 +44,25 @@ def struct Item {
     mediaOverlay as string
 };
 
-/**
- * The default caps of `read`: the same as `ReadOptions{}`.
- *
- * @deprecated use `ReadOptions{}`; removed in 0.6.0
- * @return {ReadOptions} `DEFAULT_MAX_BYTES`, `DEFAULT_MAX_ENTRIES`,
- *   `DEFAULT_MAX_ENTRY_BYTES` and `DEFAULT_MAX_TOTAL_BYTES`
- */
-export func readOptions() as ReadOptions {
-    return ReadOptions{};
-}
-
-# The largest int: a cap that is no cap (`archive` refuses a negative one).
-def const NO_LIMIT as int init 9223372036854775807;
-
-# A cap as configured: 0 is the default, a negative value is no cap
-# (`NO_LIMIT`).
-func capOf(value as int, fallback as int) {
+# A cap as configured: 0 is the default, a negative value is refused.
+func capOf(name as string, value as int, fallback as int) {
+    if ($value < 0) {
+        fail("input", $name + " cannot be negative; math.MAX_INT is no cap");
+    }
     if ($value == 0) {
         return $fallback;
     }
-    if ($value < 0) {
-        return NO_LIMIT;
-    }
     return $value;
+}
+
+# The caps to apply, every field checked and set.
+func capsOf(opts as ReadOptions) {
+    return ReadOptions{
+        maxBytes: capOf("maxBytes", $opts.maxBytes, DEFAULT_MAX_BYTES),
+        maxEntries: capOf("maxEntries", $opts.maxEntries, DEFAULT_MAX_ENTRIES),
+        maxEntryBytes: capOf("maxEntryBytes", $opts.maxEntryBytes, DEFAULT_MAX_ENTRY_BYTES),
+        maxTotalBytes: capOf("maxTotalBytes", $opts.maxTotalBytes, DEFAULT_MAX_TOTAL_BYTES)
+    };
 }
 
 # --- the archive ---------------------------------------------------------
@@ -163,15 +158,15 @@ func deflatedEntries(methods as map of string to int) {
 # The archive's entries, with its failures as reason "archive" (a cap passes
 # on as "limit"). The result is returned from inside the `try`: assigned to a
 # variable there, the whole list would be copied.
-func unpackEntries(data as bytes, opts as ReadOptions) {
+func unpackEntries(data as bytes, caps as ReadOptions) {
     try {
         return archive.unpack(
             "zip",
             $data,
             archive.UnpackOptions{
-                maxTotalBytes: capOf($opts.maxTotalBytes, DEFAULT_MAX_TOTAL_BYTES),
-                maxEntryBytes: capOf($opts.maxEntryBytes, DEFAULT_MAX_ENTRY_BYTES),
-                maxEntries: capOf($opts.maxEntries, DEFAULT_MAX_ENTRIES),
+                maxTotalBytes: $caps.maxTotalBytes,
+                maxEntryBytes: $caps.maxEntryBytes,
+                maxEntries: $caps.maxEntries,
                 skipSpecial: false
             });
     } catch (e) {
@@ -183,8 +178,8 @@ func unpackEntries(data as bytes, opts as ReadOptions) {
     return [];
 }
 
-func unpack(data as bytes, opts as ReadOptions) {
-    def found as list of archive.Entry init unpackEntries($data, $opts);
+func unpack(data as bytes, caps as ReadOptions) {
+    def found as list of archive.Entry init unpackEntries($data, $caps);
     def index as map of string to int;
     def folded as map of string to string;
     def ambiguous as map of string to bool;
@@ -231,37 +226,28 @@ func entryText(a as Archive, name as string, reason as string) {
     return $out;
 }
 
-# UTF-16 after its byte order mark, which says the byte order. The `convert`
-# library decodes UTF-8 only, so the code units are combined here; an odd
-# length or an unpaired surrogate is not UTF-16.
+# UTF-16 after its byte order mark, which says the byte order. An odd length
+# or an unpaired surrogate is not UTF-16.
 func utf16Text(data as bytes, name as string, reason as string) {
-    def order as string init "le";
+    def codec as string init "utf-16le";
     if ($data[0] == 0xFE) {
-        $order = "be";
+        $codec = "utf-16be";
     }
-    if (len($data) % 2 != 0) {
-        fail($reason, shown($name) + " is not UTF-16 text");
-    }
-    def units as list of int init binary.readInts($order, $data, 2, (len($data) - 2) // 2, 2);
-    def out as list of string;
-    def i as int init 0;
-    while ($i < len($units)) {
-        def u as int init $units[$i] & 0xFFFF;
-        $i = $i + 1;
-        if ($u >= 0xD800 and $u <= 0xDBFF and $i < len($units)) {
-            def low as int init $units[$i] & 0xFFFF;
-            if ($low >= 0xDC00 and $low <= 0xDFFF) {
-                $out[] = convert.fromCodepoint(0x10000 + (($u - 0xD800) << 10) + ($low - 0xDC00));
-                $i = $i + 1;
-                continue;
-            }
+    return decoded($codec, $data[2..len($data)], $reason, shown($name) + " is not UTF-16 text");
+}
+
+# Bytes in a named charset as text; bytes it does not allow are refused with
+# this message.
+func decoded(codec as string, data as bytes, reason as string, message as string) {
+    try {
+        return encoding.decode($codec, $data);
+    } catch (e) {
+        if (isGeneric($e.kind)) {
+            throw $e;
         }
-        if ($u >= 0xD800 and $u <= 0xDFFF) {
-            fail($reason, shown($name) + " is not UTF-16 text");
-        }
-        $out[] = convert.fromCodepoint($u);
+        fail($reason, $message);
     }
-    return strings.join($out, "");
+    return "";
 }
 
 # A document as text, with the note that says how it was decoded when that
@@ -352,7 +338,7 @@ func documentText(a as Archive, name as string, reason as string, page as bool) 
         fail($reason, shown($name) + " is neither UTF-8 nor UTF-16 text" + $said);
     }
     return Decoded{
-        text: encoding.decode($codec, $data),
+        text: decoded($codec, $data, $reason, shown($name) + " is not valid " + $codec),
         note: shown($name) + " is not UTF-8; read as " + $codec + ", the charset it declares"
     };
 }
@@ -557,7 +543,8 @@ func relativeTo(dir as string, full as string) {
 # The manifest, in document order. A remote item (`https://...`) is left
 # out. A local one whose file the archive lacks is left out too, with a note
 # (a spine item that names it is still an error). A file found only by
-# ignoring case is used, with a note, unless several names match. An href
+# ignoring case is used, with a note, unless several names match. Two items
+# for one file are refused: each would store its bytes once more. An href
 # starting with `/` is relative to the container root, not the package.
 func manifestOf(a as Archive, pkg as xml.Value, dir as string, ns as map of string to string) {
     if (not xml.has($pkg, "o:manifest", $ns)) {
@@ -565,6 +552,7 @@ func manifestOf(a as Archive, pkg as xml.Value, dir as string, ns as map of stri
     }
     def out as Manifest init Manifest{items: [], missing: {}, notes: []};
     def seen as map of string to bool;
+    def owner as map of string to string;
     for (def node in xml.findAll($pkg, "o:manifest/o:item", $ns)) {
         def id as string init requiredAttr($node, "id", "a manifest item");
         def href as string init requiredAttr($node, "href", "manifest item " + shown($id));
@@ -604,6 +592,13 @@ func manifestOf(a as Archive, pkg as xml.Value, dir as string, ns as map of stri
             $out.notes[] = "manifest item " + shown($id) + " names " + shown($full) + "; read " +
                 shown($path) + ", which differs only in case";
         }
+        if (maps.has($owner, $path)) {
+            fail(
+                "package",
+                "manifest items " + shown($owner[$path]) + " and " + shown($id) + " both name " +
+                    shown($path));
+        }
+        $owner[$path] = $id;
         def props as string init "";
         if (xml.hasAttr($node, "properties")) {
             $props = strings.trim(xml.attr($node, "properties"));
@@ -674,16 +669,6 @@ def struct NavRead {
     pages as list of PageTarget
 };
 
-# The `<nav>` with this `epub:type`, -1 for none.
-func navOf(navs as list of html.Node, kind as string) {
-    for (def i in 0..len($navs)) {
-        if (hasProperty(attrValue($navs[$i], "epub:type"), $kind)) {
-            return $i;
-        }
-    }
-    return -1;
-}
-
 # The first `<ol>` directly in a node, or an empty element.
 func firstList(n as html.Node) {
     for (def ol in $n.children) {
@@ -702,7 +687,7 @@ func navLinks(ol as html.Node, base as string) {
         if ($li.kind != html.NodeKind.Element or $li.tag != "li") {
             continue;
         }
-        for (def a in findTags($li, "a", [])) {
+        for (def a in firstTag($li, "a", "")) {
             if (attrValue($a, "href") != "") {
                 $out[] = Landmark{
                     type: attrValue($a, "epub:type"),
@@ -710,7 +695,6 @@ func navLinks(ol as html.Node, base as string) {
                     href: resolveIn($base, attrValue($a, "href"))
                 };
             }
-            break;
         }
     }
     return $out;
@@ -722,37 +706,22 @@ func navLinks(ol as html.Node, base as string) {
 func navRead(source as string, base as string) {
     def out as NavRead init NavRead{toc: [], landmarks: [], pages: []};
     def doc as html.Node init parseHtml($source);
-    def navs as list of html.Node init findTags($doc, "nav", []);
-    def at as int init navOf($navs, "toc");
-    if ($at >= 0) {
-        $out.toc = navItems(firstList($navs[$at]), 0, $base, []);
+    for (def nav in firstTag($doc, "nav", "toc")) {
+        $out.toc = navItems(firstList($nav), 0, $base, []);
     }
-    $at = navOf($navs, "landmarks");
-    if ($at >= 0) {
-        $out.landmarks = navLinks(firstList($navs[$at]), $base);
+    for (def nav in firstTag($doc, "nav", "landmarks")) {
+        $out.landmarks = navLinks(firstList($nav), $base);
     }
-    $at = navOf($navs, "page-list");
-    if ($at >= 0) {
-        for (def l in navLinks(firstList($navs[$at]), $base)) {
+    for (def nav in firstTag($doc, "nav", "page-list")) {
+        for (def l in navLinks(firstList($nav), $base)) {
             $out.pages[] = PageTarget{label: $l.title, href: $l.href};
         }
     }
     return $out;
 }
 
-# The entries of one `<ol>` and the lists nested in its items: recursion to
-# RECURSION_DEPTH (it borrows the nodes), then an explicit stack (the tiny
-# build allows 120 nested calls).
+# The entries of one `<ol>` and the lists nested in its items.
 func navItems(ol as html.Node, level as int, base as string, acc as list of TocEntry) {
-    return navItemsAt($ol, $level, $base, $acc, 0);
-}
-
-func navItemsAt(
-    ol as html.Node,
-    level as int,
-    base as string,
-    acc as list of TocEntry,
-    depth as int) {
     for (def li in $ol.children) {
         if ($li.kind != html.NodeKind.Element or $li.tag != "li") {
             continue;
@@ -770,71 +739,7 @@ func navItemsAt(
                 $labelled = true;
                 $acc[] = TocEntry{title: inlineText($c), href: $href, level: $level};
             } elseif ($c.tag == "ol" and $labelled) {
-                if ($depth + 1 < RECURSION_DEPTH) {
-                    $acc = navItemsAt($c, $level + 1, $base, $acc, $depth + 1);
-                } else {
-                    $acc = navItemsDeep($c, $level + 1, $base, $acc);
-                }
-            }
-        }
-    }
-    return $acc;
-}
-
-# `navItems` past RECURSION_DEPTH, with an explicit stack.
-func navItemsDeep(ol as html.Node, level as int, base as string, acc as list of TocEntry) {
-    # One frame per open `<ol>` or `<li>`: the node, the next child to look
-    # at, its level, whether it is an `<li>` and whether that has its label.
-    def nodes as list of html.Node init [$ol];
-    def next as list of int init [0];
-    def levels as list of int init [$level];
-    def isItem as list of bool init [false];
-    def labelled as list of bool init [false];
-    def top as int init 0;
-    while ($top >= 0) {
-        def i as int init $next[$top];
-        if ($i >= len($nodes[$top].children)) {
-            $top = $top - 1;
-            continue;
-        }
-        $next[$top] = $i + 1;
-        def c as html.Node init $nodes[$top].children[$i];
-        if ($c.kind != html.NodeKind.Element) {
-            continue;
-        }
-        def push as bool init false;
-        def pushLevel as int init $levels[$top];
-        def pushItem as bool init false;
-        if (not $isItem[$top]) {
-            if ($c.tag == "li") {
-                $push = true;
-                $pushItem = true;
-            }
-        } elseif (not $labelled[$top] and ($c.tag == "a" or $c.tag == "span")) {
-            def href as string init "";
-            if ($c.tag == "a" and attrValue($c, "href") != "") {
-                $href = resolveIn($base, attrValue($c, "href"));
-            }
-            $labelled[$top] = true;
-            $acc[] = TocEntry{title: inlineText($c), href: $href, level: $levels[$top]};
-        } elseif ($c.tag == "ol" and $labelled[$top]) {
-            $push = true;
-            $pushLevel = $levels[$top] + 1;
-        }
-        if ($push) {
-            $top = $top + 1;
-            if ($top < len($nodes)) {
-                $nodes[$top] = $c;
-                $next[$top] = 0;
-                $levels[$top] = $pushLevel;
-                $isItem[$top] = $pushItem;
-                $labelled[$top] = false;
-            } else {
-                $nodes[] = $c;
-                $next[] = 0;
-                $levels[] = $pushLevel;
-                $isItem[] = $pushItem;
-                $labelled[] = false;
+                $acc = navItems($c, $level + 1, $base, $acc);
             }
         }
     }
@@ -965,9 +870,8 @@ func chapterOf(a as Archive, item as Item, linear as bool, spineProps as string)
         $ok = false;
     }
     if (not $ok) {
-        for (def t in findTags(parseHtml($content), "title", [])) {
+        for (def t in firstTag(parseHtml($content), "title", "")) {
             $title = inlineText($t);
-            break;
         }
     }
     return ChapterRead{
@@ -1146,9 +1050,18 @@ func spineOf(
         fail("package", "the spine is empty");
     }
     def out as Spine init Spine{chapters: [], notes: []};
+    # The items the spine shows, each once: every reference in it, and the
+    # fallbacks read in place of one.
     def used as map of string to bool;
     for (def ref in $refs) {
         def idref as string init requiredAttr($ref, "idref", "a spine itemref");
+        if (maps.has($used, $idref)) {
+            fail("package", "the spine names item " + shown($idref) + " twice");
+        }
+        $used[$idref] = true;
+    }
+    for (def ref in $refs) {
+        def idref as string init xml.attr($ref, "idref");
         if (maps.has($m.missing, $idref)) {
             fail(
                 "package",
@@ -1179,9 +1092,9 @@ func spineOf(
                 $out.notes[] = "spine item " + shown($idref) + " is " + $item.mediaType +
                     "; read its fallback " + shown($core.id) + " (" + $core.mediaType + ")";
                 $item = $core;
+                $used[$core.id] = true;
             }
         }
-        $used[$item.id] = true;
         def got as ChapterRead init chapterOf($a, $item, $linear, $spineProps);
         $out.chapters[] = $got.chapter;
         if ($got.note != "") {
@@ -1394,10 +1307,11 @@ func tocFrom(a as Archive, spine as xml.Value, m as Manifest) {
  *   an unsafe name; "container" for a missing `mimetype`, one with other
  *   content, or a bad container document; "package" for a package document
  *   without a title, language, identifier, manifest or spine, with a spine
- *   item whose file is missing, or with an href that matches several archive
+ *   item whose file is missing, with two manifest items for one file, with an
+ *   item twice in the spine, or with an href that matches several archive
  *   names when case is ignored; "drm" for a DRM-protected book; "content"
  *   for a chapter neither UTF-8, UTF-16 nor in a declared legacy charset;
- *   "toc" for an unreadable `toc.ncx`
+ *   "toc" for an unreadable `toc.ncx`; "input" for a negative cap
  * @throws {Error} kind "limit" for a file, an entry, the unpacked total or
  *   the entry count past its cap
  * @example
@@ -1407,15 +1321,15 @@ func tocFrom(a as Archive, spine as xml.Value, m as Manifest) {
  *   }
  */
 export func read(data as bytes, opts? as ReadOptions) as Book {
-    def maxBytes as int init capOf($opts.maxBytes, DEFAULT_MAX_BYTES);
-    if (len($data) > $maxBytes) {
+    def caps as ReadOptions init capsOf($opts);
+    if (len($data) > $caps.maxBytes) {
         throw Error{
             kind: "limit",
-            message: "epub: the file is larger than " + convert.toString($maxBytes) + " bytes"
+            message: "epub: the file is larger than " + convert.toString($caps.maxBytes) + " bytes"
         };
     }
     checkZip($data);
-    def a as Archive init unpack($data, $opts);
+    def a as Archive init unpack($data, $caps);
     def methods as map of string to int init entryMethods($data);
     def notes as list of string;
     def mime as string init mimetypeNote($data, $a, $methods);
@@ -1525,19 +1439,6 @@ export func read(data as bytes, opts? as ReadOptions) as Book {
     }
     $b.notes = $notes;
     return $b;
-}
-
-/**
- * `read` with its caps.
- *
- * @deprecated use `read`; removed in 0.6.0
- * @param data {bytes} the EPUB file
- * @param opts {ReadOptions} the caps
- * @return {Book} the book
- * @throws {EpubError} as `read`
- */
-export func readWith(data as bytes, opts as ReadOptions) as Book {
-    return read($data, $opts);
 }
 
 /**

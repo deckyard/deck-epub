@@ -139,8 +139,8 @@ func testADocumentWithoutABodyIsReadWhole() {
 
 func testInlineTextCollapsesAnElement() {
     def doc as html.Node init parseHtml("<p> a <b>b\n</b>  c </p><p>d</p>");
-    def ps as list of html.Node init findTags($doc, "p", []);
-    testing.assertEqual(len($ps), 2);
+    def ps as list of html.Node init firstTag($doc, "p", "");
+    testing.assertEqual(len($ps), 1);
     testing.assertEqual(inlineText($ps[0]), "a b c");
 }
 
@@ -167,15 +167,14 @@ func testTheActiveTagsAreTheOnesTheEventsActOn() {
     testing.assertEqual(lists.sort(maps.keys(ACTIVE)), lists.sort($want));
 }
 
-# A page of 200 nested elements, far deeper than the tiny build's 120 nested
-# calls, is walked with an explicit stack, read as HTML (not well formed) or
-# not, so `walk`, `findTags` and `gatherText` make no call per level. It
-# stays under the `html` parser's nesting cap (256); a page past both is kind
-# "limit". The tiny build's value
-# nesting cap (64 levels, two per element) stops the `html` parse of the
-# 200-level page first, as kind "limit" too.
-func testADeeplyNestedPageIsWalkedWithoutRecursion() {
+# A page of 200 nested elements is walked in full. It stays under the `html`
+# parser's nesting cap (256); a page past it is kind "limit". The tiny
+# build's value nesting cap (64 levels, two per element) stops the `html`
+# parse of the 200-level page first, as kind "limit" too; one of 24 levels
+# is walked there as well.
+func testADeeplyNestedPageIsWalked() {
     testing.assertEqual(parseKind(nestedPage(600)), "limit");
+    testing.assertEqual(text(chapterFrom(nestedPage(24), false)), "deep text");
     def deep as string init nestedPage(200);
     if (meta.BUILD == "tinygo") {
         testing.assertEqual(parseKind($deep), "limit");
@@ -183,8 +182,42 @@ func testADeeplyNestedPageIsWalkedWithoutRecursion() {
     }
     testing.assertEqual(text(chapterFrom($deep, false)), "deep text");
     def doc as html.Node init parseHtml($deep);
-    testing.assertEqual(len(findTags($doc, "div", [])), 200);
-    testing.assertEqual(inlineText(findTags($doc, "body", [])[0]), "deep text");
+    testing.assertEqual(inlineText(firstTag($doc, "p", "")[0]), "deep text");
+    testing.assertEqual(inlineText(firstTag($doc, "body", "")[0]), "deep text");
+    testing.assertEqual(len(firstTag($doc, "nav", "")), 0);
+}
+
+# The walks do not copy the subtree they stand in: the same leaves cost about
+# the same 200 levels down as 2 levels down, not 100 times as much.
+func testAWalkDoesNotCostTheDepth() {
+    if (meta.BUILD == "tinygo") {
+        return;
+    }
+    def leaves as string init strings.replicate("<b>x</b>", 5000);
+    def cost as list of int;
+    for (def depth in [2, 200]) {
+        def doc as html.Node init parseHtml(
+            strings.replicate("<nav>", $depth) + $leaves + strings.replicate("</nav>", $depth));
+        def start as time.Time init time.now();
+        def st as TextState init TextState{paras: [], line: [], verbatim: false, pre: 0, skip: 0};
+        testing.assertEqual(len(walk($doc, $st).paras), 1);
+        testing.assertEqual(len(gatherText($doc, [])), 5000);
+        testing.assertEqual(len(firstTag($doc, "nav", "")), 1);
+        testing.assertEqual(len(firstTag($doc, "ol", "")), 0);
+        $cost[] = time.milliseconds(time.sub(time.now(), $start));
+    }
+    testing.assertTrue($cost[1] < 20 * ($cost[0] + 10));
+}
+
+# The first match in document order, with its `epub:type` when one is asked
+# for.
+func testTheFirstTagIsFound() {
+    def doc as html.Node init parseHtml(
+        '<div><nav epub:type="landmarks">a</nav></div>' +
+            '<nav epub:type="toc x">b<nav epub:type="toc">c</nav></nav>');
+    testing.assertEqual(inlineText(firstTag($doc, "nav", "")[0]), "a");
+    testing.assertEqual(inlineText(firstTag($doc, "nav", "toc")[0]), "bc");
+    testing.assertEqual(len(firstTag($doc, "nav", "page-list")), 0);
 }
 
 func nestedPage(depth as int) {
@@ -210,5 +243,5 @@ func testALabelNestedDeepKeepsItsLineBreaks() {
     def open as string init strings.replicate("<b>", 12);
     def close as string init strings.replicate("</b>", 12);
     def doc as html.Node init parseHtml("<p>" + $open + "o<i>ne</i><br/>two" + $close + "</p>");
-    testing.assertEqual(inlineText(findTags($doc, "p", [])[0]), "one two");
+    testing.assertEqual(inlineText(firstTag($doc, "p", "")[0]), "one two");
 }
